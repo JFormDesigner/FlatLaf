@@ -1410,6 +1410,8 @@ public class SystemFileChooser
 			int optionsClear = fc.getPlatformOptions( LINUX_OPTIONS_CLEAR, optionsBlocked );
 			if( (optionsClear & FlatNativeLinuxLibrary.FC_do_overwrite_confirmation) == 0 )
 				optionsSet |= FlatNativeLinuxLibrary.FC_do_overwrite_confirmation;
+			if( !open && (optionsClear & FlatNativeLinuxLibrary.FC_append_extension) == 0 )
+				optionsSet |= FlatNativeLinuxLibrary.FC_append_extension;
 			if( fc.isDirectoriesOnly() ) // FILES_AND_DIRECTORIES is mapped to FILES_ONLY
 				optionsSet |= FlatNativeLinuxLibrary.FC_select_folder;
 			if( fc.isMultiSelectionEnabled() )
@@ -1431,13 +1433,14 @@ public class SystemFileChooser
 						if( filter instanceof FileNameExtensionFilter ) {
 							fileTypes.add( filter.getDescription() );
 							for( String ext : ((FileNameExtensionFilter)filter).getExtensions() )
-								fileTypes.add( "*." + caseInsensitiveGlobPattern( ext ) );
+								fileTypes.add( "*." + ext ); // native code makes pattern case-insensitive
 							fileTypes.add( null );
 							fileTypeFilters.add( filter );
 						} else if( filter instanceof PatternFilter ) {
 							fileTypes.add( filter.getDescription() );
 							for( String pattern : ((PatternFilter)filter).getPatterns() )
-								fileTypes.add( caseInsensitiveGlobPattern( pattern ) );
+								fileTypes.add( pattern ); // native code makes pattern case-insensitive
+							fileTypes.add( null );
 							fileTypeFilters.add( filter );
 						} else if( filter instanceof AcceptAllFileFilter ) {
 							fileTypes.add( filter.getDescription() );
@@ -1465,22 +1468,6 @@ public class SystemFileChooser
 			if( result != null )
 				fc.updateFileFilter( fileTypeFilters, retFileTypeIndex[0] );
 			return result;
-		}
-
-		private String caseInsensitiveGlobPattern( String ext ) {
-			StringBuilder buf = new StringBuilder();
-			int len = ext.length();
-			for( int i = 0; i < len; i++ ) {
-				char ch = ext.charAt( i );
-				if( Character.isLetter( ch ) ) {
-					buf.append( '[' )
-						.append( Character.toLowerCase( ch ) )
-						.append( Character.toUpperCase( ch ) )
-						.append( ']' );
-				} else
-					buf.append( ch );
-			}
-			return buf.toString();
 		}
 
 

@@ -47,6 +47,58 @@ static jobjectArray newJavaStringArray( JNIEnv* env, jsize count ) {
 	return env->NewObjectArray( count, stringClass, NULL );
 }
 
+/**
+ * Derives the extension from a filter pattern.
+ * E.g. "*.txt" --> "txt".
+ * Returns NULL if pattern does not have the form "*.ext"
+ * (or if extension contains wildcard characters).
+ * The returned string must be freed with g_free().
+ */
+static gchar* extensionFromPattern( const char* pattern ) {
+	if( pattern[0] != '*' || pattern[1] != '.' )
+		return NULL;
+
+	const char* ext = pattern + 2;
+	if( *ext == 0 || strpbrk( ext, "*?/" ) != NULL )
+		return NULL;
+
+	return g_strdup( ext );
+}
+
+/**
+ * Converts a pattern, which may contain wildcard characters '*' and '?',
+ * into a case-insensitive GTK glob pattern.
+ * E.g. "*.txt" --> "*.[tT][xX][tT]".
+ * Glob special characters '[', ']' and '\' are escaped, so that they match literally
+ * (bracket expressions like "[a-z]" are not supported).
+ * Pattern must be UTF-8 encoded.
+ * The returned string must be freed with g_free().
+ */
+static gchar* caseInsensitiveGlobPattern( const char* pattern ) {
+	GString* buf = g_string_new( NULL );
+	for( const char* p = pattern; *p != 0; p = g_utf8_next_char( p ) ) {
+		gunichar c = g_utf8_get_char( p );
+		if( c == '[' || c == ']' || c == '\\' ) {
+			// escape (GTK 3 supports backslash escaping on Linux)
+			g_string_append_c( buf, '\\' );
+			g_string_append_c( buf, static_cast<gchar>( c ) );
+			continue;
+		}
+
+		gunichar lower = g_unichar_tolower( c );
+		gunichar upper = g_unichar_toupper( c );
+		if( g_unichar_isalpha( c ) && lower != upper ) {
+			// letter --> case-insensitive bracket expression (e.g. "[tT]")
+			g_string_append_c( buf, '[' );
+			g_string_append_unichar( buf, lower );
+			g_string_append_unichar( buf, upper );
+			g_string_append_c( buf, ']' );
+		} else
+			g_string_append_unichar( buf, c );
+	}
+	return g_string_free( buf, FALSE );
+}
+
 static void initFilters( GtkFileChooser* chooser, JNIEnv* env, jint fileTypeIndex, jobjectArray fileTypes ) {
 	jint length = env->GetArrayLength( fileTypes );
 	if( length <= 0 )
@@ -54,6 +106,7 @@ static void initFilters( GtkFileChooser* chooser, JNIEnv* env, jint fileTypeInde
 
 	GtkFileFilter* filter = NULL;
 	int filterIndex = 0;
+	bool firstPattern = false;
 	for( int i = 0; i < length; i++ ) {
 		jstring jstr = (jstring) env->GetObjectArrayElement( fileTypes, i );
 		if( jstr == NULL ) {
@@ -72,8 +125,21 @@ static void initFilters( GtkFileChooser* chooser, JNIEnv* env, jint fileTypeInde
 		if( filter == NULL ) {
 			filter = gtk_file_filter_new();
 			gtk_file_filter_set_name( filter, str );
-		} else
-			gtk_file_filter_add_pattern( filter, str );
+			firstPattern = true;
+		} else {
+			// GTK 3 patterns are case-sensitive --> make them case-insensitive
+			gchar* pattern = caseInsensitiveGlobPattern( str );
+			gtk_file_filter_add_pattern( filter, pattern );
+			g_free( pattern );
+
+			// remember extension of first pattern (used to append extension in save dialog)
+			if( firstPattern ) {
+				firstPattern = false;
+				gchar* ext = extensionFromPattern( str );
+				if( ext != NULL )
+					g_object_set_data_full( G_OBJECT( filter ), "flatlaf-filter-ext", ext, g_free );
+			}
+		}
 	}
 }
 
@@ -135,18 +201,148 @@ struct ResponseData {
 	jobject callback;
 	GSList* fileList;
 	int filterIndex;
+	bool appendExtension;
+	bool overwriteConfirmation;
 
-	ResponseData( JNIEnv* _env, jobject _callback ) {
+	ResponseData( JNIEnv* _env, jobject _callback, bool _appendExtension, bool _overwriteConfirmation ) {
 		env = _env;
 		callback = _callback;
 		fileList = NULL;
 		filterIndex = -1;
+		appendExtension = _appendExtension;
+		overwriteConfirmation = _overwriteConfirmation;
 	}
 };
+
+/**
+ * Appends the extension of the selected filter to the file name,
+ * if the file name does not match the selected filter.
+ * Also updates the name field in the file dialog.
+ * Returns the new file path, or NULL if the file name was not changed.
+ * The returned string must be freed with g_free().
+ */
+static gchar* appendFilterExtension( GtkFileChooser* chooser, const gchar* filename ) {
+	GtkFileFilter* filter = gtk_file_chooser_get_filter( chooser );
+	const char* ext = (filter != NULL)
+		? static_cast<const char*>( g_object_get_data( G_OBJECT( filter ), "flatlaf-filter-ext" ) )
+		: NULL;
+	if( ext == NULL )
+		return NULL; // e.g. "All Files" filter
+
+	// check whether file name matches filter (uses same glob matching as GTK file list)
+	gchar* basename = g_path_get_basename( filename );
+	GtkFileFilterInfo info = {};
+	info.contains = GTK_FILE_FILTER_DISPLAY_NAME;
+	info.display_name = basename;
+	bool matches = gtk_file_filter_filter( filter, &info );
+	g_free( basename );
+	if( matches )
+		return NULL;
+
+	// new file path
+	const char* dot = g_str_has_suffix( filename, "." ) ? "" : ".";
+	gchar* newFilename = g_strconcat( filename, dot, ext, NULL );
+
+	// update name field so that user sees new name
+	// (e.g. if overwrite confirmation is canceled and the file dialog stays open)
+	// (use name field text, which may contain a relative path, to keep current folder)
+	gchar* currentName = gtk_file_chooser_get_current_name( chooser );
+	if( currentName != NULL && *currentName != 0 ) {
+		gchar* newName = g_strconcat( currentName, dot, ext, NULL );
+		gtk_file_chooser_set_current_name( chooser, newName );
+		g_free( newName );
+	}
+	g_free( currentName );
+
+	return newFilename;
+}
+
+/**
+ * Shows overwrite confirmation dialog.
+ * Uses same texts as GTK 3 (and translations from GTK).
+ * Returns true if user confirmed replacing the file.
+ */
+static bool confirmOverwrite( GtkWindow* parent, const gchar* filename ) {
+	#define GTK_( text ) g_dgettext( "gtk30", text )
+
+	gchar* fileDisplayName = g_filename_display_basename( filename );
+	gchar* folder = g_path_get_dirname( filename );
+	gchar* folderDisplayName = g_filename_display_basename( folder );
+
+	// see confirm_dialog_should_accept_filename() in gtk/gtkfilechooserwidget.c
+	GtkWidget* dialog = gtk_message_dialog_new( parent,
+		static_cast<GtkDialogFlags>( GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT ),
+		GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
+		GTK_( "A file named “%s” already exists.  Do you want to replace it?" ), fileDisplayName );
+	gtk_message_dialog_format_secondary_text( GTK_MESSAGE_DIALOG( dialog ),
+		GTK_( "The file already exists in “%s”.  Replacing it will overwrite its contents." ), folderDisplayName );
+	gtk_dialog_add_button( GTK_DIALOG( dialog ), GTK_( "_Cancel" ), GTK_RESPONSE_CANCEL );
+	gtk_dialog_add_button( GTK_DIALOG( dialog ), GTK_( "_Replace" ), GTK_RESPONSE_ACCEPT );
+	gtk_dialog_set_default_response( GTK_DIALOG( dialog ), GTK_RESPONSE_ACCEPT );
+
+	if( gtk_window_has_group( parent ) )
+		gtk_window_group_add_window( gtk_window_get_group( parent ), GTK_WINDOW( dialog ) );
+
+	gint responseId = gtk_dialog_run( GTK_DIALOG( dialog ) );
+	gtk_widget_destroy( dialog );
+
+	g_free( folderDisplayName );
+	g_free( folder );
+	g_free( fileDisplayName );
+
+	#undef GTK_
+	return responseId == GTK_RESPONSE_ACCEPT;
+}
+
+/**
+ * Returns selected files.
+ * If saveFilename is not NULL (save dialog), returns it instead of the file from the dialog.
+ */
+static GSList* getFilenames( GtkFileChooser* chooser, const gchar* saveFilename ) {
+	return (saveFilename != NULL)
+		? g_slist_prepend( NULL, g_strdup( saveFilename ) )
+		: gtk_file_chooser_get_filenames( chooser );
+}
 
 static void handle_response( GtkWidget* dialog, gint responseId, gpointer data ) {
 	GtkFileChooser* chooser = GTK_FILE_CHOOSER( dialog );
 	ResponseData *response = static_cast<ResponseData*>( data );
+
+	// in save dialog, append extension of selected filter to file name (like macOS does)
+	// and do overwrite confirmation for the final file name
+	// (GTK overwrite confirmation is disabled in this case)
+	gchar* saveFilename = NULL;
+	if( responseId == GTK_RESPONSE_ACCEPT &&
+		(response->appendExtension || response->overwriteConfirmation) &&
+		gtk_file_chooser_get_action( chooser ) == GTK_FILE_CHOOSER_ACTION_SAVE )
+	{
+		saveFilename = gtk_file_chooser_get_filename( chooser );
+		if( saveFilename != NULL ) {
+			if( response->appendExtension ) {
+				gchar* newFilename = appendFilterExtension( chooser, saveFilename );
+				if( newFilename != NULL ) {
+					g_free( saveFilename );
+					saveFilename = newFilename;
+
+					// if a folder with the new name exists, change into it (as GTK does)
+					if( g_file_test( saveFilename, G_FILE_TEST_IS_DIR ) ) {
+						gtk_file_chooser_set_current_folder( chooser, saveFilename );
+						gtk_file_chooser_set_current_name( chooser, "" );
+						g_free( saveFilename );
+						return; // keep dialog open
+					}
+				}
+			}
+
+			if( response->overwriteConfirmation &&
+				g_file_test( saveFilename, G_FILE_TEST_EXISTS ) &&
+				!confirmOverwrite( GTK_WINDOW( dialog ), saveFilename ) )
+			{
+				g_free( saveFilename );
+				return; // keep dialog open
+			}
+		}
+	}
 
 	// get selected filter (even if user cancels dialog)
 	GtkFileFilter* filter = gtk_file_chooser_get_filter( chooser );
@@ -157,7 +353,7 @@ static void handle_response( GtkWidget* dialog, gint responseId, gpointer data )
 	// get filenames if user pressed OK
 	if( responseId == GTK_RESPONSE_ACCEPT ) {
 		if( response->callback != NULL ) {
-			GSList* fileList = gtk_file_chooser_get_filenames( chooser );
+			GSList* fileList = getFilenames( chooser, saveFilename );
 			jobjectArray files = fileListToStringArray( response->env, fileList );
 			jint filterIndex = response->filterIndex;
 			GtkWindow* window = GTK_WINDOW( dialog );
@@ -165,12 +361,15 @@ static void handle_response( GtkWidget* dialog, gint responseId, gpointer data )
 			// invoke callback: boolean approve( String[] files, long hwnd );
 			jclass cls = response->env->GetObjectClass( response->callback );
 			jmethodID approveID = response->env->GetMethodID( cls, "approve", "([Ljava/lang/String;IJ)Z" );
-			if( approveID != NULL && !response->env->CallBooleanMethod( response->callback, approveID, files, filterIndex, window ) )
+			if( approveID != NULL && !response->env->CallBooleanMethod( response->callback, approveID, files, filterIndex, window ) ) {
+				g_free( saveFilename );
 				return; // keep dialog open
+			}
 		}
 
-		response->fileList = gtk_file_chooser_get_filenames( chooser );
+		response->fileList = getFilenames( chooser, saveFilename );
 	}
+	g_free( saveFilename );
 
 	// hide/destroy file dialog and quit loop
 	gtk_widget_hide( dialog );
@@ -243,7 +442,13 @@ JNIEXPORT jobjectArray JNICALL Java_com_formdev_flatlaf_ui_FlatNativeLinuxLibrar
 		gtk_file_chooser_set_show_hidden( chooser, isOptionSet( FC_show_hidden ) );
 	if( isOptionSetOrClear( FC_local_only ) )
 		gtk_file_chooser_set_local_only( chooser, isOptionSet( FC_local_only ) );
-	if( isOptionSetOrClear( FC_do_overwrite_confirmation ) )
+	// if extension is appended in save dialog, do overwrite confirmation ourself
+	// (after appending extension), because GTK would ask for the file name without extension
+	bool appendExtension = !open && !selectFolder && isOptionSet( FC_append_extension );
+	bool ownOverwriteConfirmation = appendExtension && isOptionSet( FC_do_overwrite_confirmation );
+	if( ownOverwriteConfirmation )
+		gtk_file_chooser_set_do_overwrite_confirmation( chooser, false );
+	else if( isOptionSetOrClear( FC_do_overwrite_confirmation ) )
 		gtk_file_chooser_set_do_overwrite_confirmation( chooser, isOptionSet( FC_do_overwrite_confirmation ) );
 	if( isOptionSetOrClear( FC_create_folders ) )
 		gtk_file_chooser_set_create_folders( chooser, isOptionSet( FC_create_folders ) );
@@ -295,7 +500,7 @@ JNIEXPORT jobjectArray JNICALL Java_com_formdev_flatlaf_ui_FlatNativeLinuxLibrar
 
 	// show dialog
 	// (similar to what's done in sun_awt_X11_GtkFileDialogPeer.c)
-	ResponseData responseData( env, callback );
+	ResponseData responseData( env, callback, appendExtension, ownOverwriteConfirmation );
 	g_signal_connect( dialog, "response", G_CALLBACK( handle_response ), &responseData );
 	gtk_widget_show( dialog );
 

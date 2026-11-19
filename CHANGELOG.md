@@ -3,6 +3,13 @@ FlatLaf Change Log
 
 ## 3.8.1-SNAPSHOT
 
+- SystemFileChooser:
+  - Linux: In save dialog, append extension of selected file filter to file
+    name, if file name does not match the filter (same behavior as on macOS).
+  - Linux: Fixed `PatternFilter` being merged with following filter.
+  - Linux: In `PatternFilter` patterns, characters `[`, `]` and `\` now match
+    literally (as documented). Previously they were interpreted as GTK glob
+    syntax (e.g. bracket expressions like `[a-z]`).
 - ScaledImageIcon: Support animated images (e.g. animated GIFs). (issue #1169)
 - Linux: Native libraries (since 3.7) required glibc 2.34 or later and failed to
   load on older Linux distributions (e.g. RHEL 8, Debian 11, Ubuntu 20.04). Now

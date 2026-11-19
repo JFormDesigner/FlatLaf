@@ -37,6 +37,8 @@ extern "C" {
 #define com_formdev_flatlaf_ui_FlatNativeLinuxLibrary_FC_do_overwrite_confirmation 16L
 #undef com_formdev_flatlaf_ui_FlatNativeLinuxLibrary_FC_create_folders
 #define com_formdev_flatlaf_ui_FlatNativeLinuxLibrary_FC_create_folders 32L
+#undef com_formdev_flatlaf_ui_FlatNativeLinuxLibrary_FC_append_extension
+#define com_formdev_flatlaf_ui_FlatNativeLinuxLibrary_FC_append_extension 64L
 /*
  * Class:     com_formdev_flatlaf_ui_FlatNativeLinuxLibrary
  * Method:    xMoveOrResizeWindow

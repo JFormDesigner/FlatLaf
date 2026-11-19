@@ -24,7 +24,7 @@
 
 // increase this version if changing API or functionality of native library
 // also update version in Java class com.formdev.flatlaf.ui.FlatNativeLinuxLibrary
-#define API_VERSION_LINUX		3004
+#define API_VERSION_LINUX		3005
 
 
 //---- JNI methods ------------------------------------------------------------
