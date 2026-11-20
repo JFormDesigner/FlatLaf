@@ -36,6 +36,10 @@ static jobjectArray fileListToStringArray( JNIEnv* env, GSList* fileList );
 // fields
 static int settingsSchemaInstalled = -1;
 
+#define FILTER_EXT_KEY "flatlaf-filter-ext"
+#define FILTER_INDEX_KEY "flatlaf-filter-index"
+#define PREV_FILTER_KEY "flatlaf-prev-filter"
+
 //---- helper -----------------------------------------------------------------
 
 #define isOptionSet( option ) ((optionsSet & com_formdev_flatlaf_ui_FlatNativeLinuxLibrary_ ## option) != 0)
@@ -116,7 +120,7 @@ static void initFilters( GtkFileChooser* chooser, JNIEnv* env, jint fileTypeInde
 				gtk_file_chooser_add_filter( chooser, filter );
 				if( fileTypeIndex == filterIndex )
 					gtk_file_chooser_set_filter( chooser, filter );
-				g_object_set_data( G_OBJECT( filter ), "flatlaf-filter-index", GINT_TO_POINTER( filterIndex + 1 ) );
+				g_object_set_data( G_OBJECT( filter ), FILTER_INDEX_KEY, GINT_TO_POINTER( filterIndex + 1 ) );
 				filter = NULL;
 				filterIndex++;
 			}
@@ -139,7 +143,7 @@ static void initFilters( GtkFileChooser* chooser, JNIEnv* env, jint fileTypeInde
 				firstPattern = false;
 				gchar* ext = extensionFromPattern( str );
 				if( ext != NULL )
-					g_object_set_data_full( G_OBJECT( filter ), "flatlaf-filter-ext", ext, g_free );
+					g_object_set_data_full( G_OBJECT( filter ), FILTER_EXT_KEY, ext, g_free );
 			}
 		}
 	}
@@ -226,7 +230,7 @@ struct ResponseData {
 static gchar* appendFilterExtension( GtkFileChooser* chooser, const gchar* filename ) {
 	GtkFileFilter* filter = gtk_file_chooser_get_filter( chooser );
 	const char* ext = (filter != NULL)
-		? static_cast<const char*>( g_object_get_data( G_OBJECT( filter ), "flatlaf-filter-ext" ) )
+		? static_cast<const char*>( g_object_get_data( G_OBJECT( filter ), FILTER_EXT_KEY ) )
 		: NULL;
 	if( ext == NULL )
 		return NULL; // e.g. "All Files" filter
@@ -257,6 +261,68 @@ static gchar* appendFilterExtension( GtkFileChooser* chooser, const gchar* filen
 	g_free( currentName );
 
 	return newFilename;
+}
+
+/**
+ * Invoked when the user selects another filter in the save dialog.
+ * Replaces the extension in the name field with the extension of the new filter
+ * (like the Windows file dialog does), if the name matches the previous filter.
+ * E.g. "foo.txt" --> "foo.md" when switching from "*.txt" to "*.md" filter.
+ * Names that do not match the previous filter (e.g. "foo.bak") are not changed.
+ */
+static void handle_filter_changed( GObject* object, GParamSpec* pspec, gpointer data ) {
+	GtkFileChooser* chooser = GTK_FILE_CHOOSER( object );
+	GtkFileFilter* oldFilter = static_cast<GtkFileFilter*>( g_object_get_data( object, PREV_FILTER_KEY ) );
+	GtkFileFilter* newFilter = gtk_file_chooser_get_filter( chooser );
+	g_object_set_data( object, PREV_FILTER_KEY, newFilter );
+	if( oldFilter == NULL || newFilter == NULL || oldFilter == newFilter )
+		return;
+
+	// both filters must have an extension (e.g. not "All Files")
+	const char* oldExt = static_cast<const char*>( g_object_get_data( G_OBJECT( oldFilter ), FILTER_EXT_KEY ) );
+	const char* newExt = static_cast<const char*>( g_object_get_data( G_OBJECT( newFilter ), FILTER_EXT_KEY ) );
+	if( oldExt == NULL || newExt == NULL )
+		return;
+
+	// name field text, which may contain a relative path
+	gchar* currentName = gtk_file_chooser_get_current_name( chooser );
+	if( currentName == NULL || *currentName == 0 ) {
+		g_free( currentName );
+		return;
+	}
+
+	// find extension in last path segment (ignore leading dot, e.g. ".bashrc")
+	const char* slash = strrchr( currentName, '/' );
+	const char* name = (slash != NULL) ? slash + 1 : currentName;
+	const char* dot = strrchr( name, '.' );
+
+	// check whether name matches previous filter (uses same glob matching as GTK file list)
+	bool matches = false;
+	if( dot != NULL && dot != name ) {
+		GtkFileFilterInfo info = {};
+		info.contains = GTK_FILE_FILTER_DISPLAY_NAME;
+		info.display_name = name;
+		matches = gtk_file_filter_filter( oldFilter, &info );
+	}
+
+	if( matches ) {
+		// if name ends with extension of previous filter, replace whole extension
+		// (necessary for extensions containing dots; e.g. "foo.tar.gz" --> "foo.zip")
+		size_t nameLength = strlen( name );
+		size_t oldExtLength = strlen( oldExt );
+		if( nameLength > oldExtLength + 1 &&
+			name[nameLength - oldExtLength - 1] == '.' &&
+			g_ascii_strcasecmp( name + nameLength - oldExtLength, oldExt ) == 0 )
+			dot = name + nameLength - oldExtLength - 1;
+
+		gchar* base = g_strndup( currentName, dot - currentName );
+		gchar* newName = g_strconcat( base, ".", newExt, NULL );
+		gtk_file_chooser_set_current_name( chooser, newName );
+		g_free( newName );
+		g_free( base );
+	}
+
+	g_free( currentName );
 }
 
 /**
@@ -349,7 +415,7 @@ static void handle_response( GtkWidget* dialog, gint responseId, gpointer data )
 	// get selected filter (even if user cancels dialog)
 	GtkFileFilter* filter = gtk_file_chooser_get_filter( chooser );
 	response->filterIndex = (filter != NULL)
-		? GPOINTER_TO_INT( g_object_get_data( G_OBJECT( filter ), "flatlaf-filter-index" ) ) - 1
+		? GPOINTER_TO_INT( g_object_get_data( G_OBJECT( filter ), FILTER_INDEX_KEY ) ) - 1
 		: -1;
 
 	// get filenames if user pressed OK
@@ -472,6 +538,13 @@ JNIEXPORT jobjectArray JNICALL Java_com_formdev_flatlaf_ui_FlatNativeLinuxLibrar
 	// initialize filter
 	initFilters( chooser, env, fileTypeIndex, fileTypes );
 
+	// in save dialog, replace extension in name field when user selects another filter
+	// (connect after initFilters() to ignore initial filter selection)
+	if( appendExtension ) {
+		g_object_set_data( G_OBJECT( chooser ), PREV_FILTER_KEY, gtk_file_chooser_get_filter( chooser ) );
+		g_signal_connect( dialog, "notify::filter", G_CALLBACK( handle_filter_changed ), NULL );
+	}
+
 	// setup modality
 	GdkWindow* gdkOwner = (owner != NULL) ? getGdkWindow( env, owner ) : NULL;
 	if( gdkOwner != NULL ) {
@@ -560,7 +633,15 @@ static jobjectArray fileListToStringArray( JNIEnv* env, GSList* fileList ) {
 	GSList* it = fileList;
 	for( int i = 0; i < count; i++, it = it->next ) {
 		gchar* path = (gchar*) it->data;
-		jstring jpath = env->NewStringUTF( path );
+
+		// convert from GLib file name encoding (usually UTF-8) to UTF-8
+		// (if file name is not valid in that encoding, use display name,
+		// where invalid bytes are replaced with U+FFFD)
+		gchar* utf8Path = g_filename_to_utf8( path, -1, NULL, NULL, NULL );
+		if( utf8Path == NULL )
+			utf8Path = g_filename_display_name( path );
+		jstring jpath = newJavaStringUTF8( env, utf8Path );
+		g_free( utf8Path );
 		g_free( path );
 
 		env->SetObjectArrayElement( array, i, jpath );

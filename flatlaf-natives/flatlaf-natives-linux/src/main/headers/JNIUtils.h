@@ -23,10 +23,15 @@
 
 //---- class AutoReleaseStringUTF8 --------------------------------------------
 
+/**
+ * Converts a Java string to a standard UTF-8 encoded C string
+ * (not JNI's "modified UTF-8", which encodes supplementary characters
+ * like emojis as two 3-byte surrogates, which is invalid UTF-8 for GTK/GLib).
+ */
 class AutoReleaseStringUTF8 {
 	JNIEnv* env;
 	jstring javaString;
-	const char* chars;
+	gchar* chars;
 	bool deleteLocalRef;
 
 public:
@@ -42,3 +47,11 @@ public:
 
 	operator const gchar*() { return chars; }
 };
+
+/**
+ * Creates a Java string from a standard UTF-8 encoded C string.
+ * Use this instead of JNIEnv::NewStringUTF(), which expects "modified UTF-8"
+ * and does not correctly convert supplementary characters (e.g. emojis).
+ * Returns NULL if str is NULL or not valid UTF-8.
+ */
+jstring newJavaStringUTF8( JNIEnv* env, const gchar* str );
