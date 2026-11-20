@@ -40,11 +40,13 @@ static int settingsSchemaInstalled = -1;
 
 #define isOptionSet( option ) ((optionsSet & com_formdev_flatlaf_ui_FlatNativeLinuxLibrary_ ## option) != 0)
 #define isOptionClear( option ) ((optionsClear & com_formdev_flatlaf_ui_FlatNativeLinuxLibrary_ ## option) != 0)
-#define isOptionSetOrClear( option ) isOptionSet( option ) || isOptionClear( option )
+#define isOptionSetOrClear( option ) (isOptionSet( option ) || isOptionClear( option ))
 
 static jobjectArray newJavaStringArray( JNIEnv* env, jsize count ) {
 	jclass stringClass = env->FindClass( "java/lang/String" );
-	return env->NewObjectArray( count, stringClass, NULL );
+	jobjectArray array = env->NewObjectArray( count, stringClass, NULL );
+	env->DeleteLocalRef( stringClass );
+	return array;
 }
 
 /**
@@ -121,7 +123,7 @@ static void initFilters( GtkFileChooser* chooser, JNIEnv* env, jint fileTypeInde
 			continue;
 		}
 
-		AutoReleaseStringUTF8 str( env, jstr );
+		AutoReleaseStringUTF8 str( env, jstr, true );
 		if( filter == NULL ) {
 			filter = gtk_file_filter_new();
 			gtk_file_filter_set_name( filter, str );
@@ -361,7 +363,21 @@ static void handle_response( GtkWidget* dialog, gint responseId, gpointer data )
 			// invoke callback: boolean approve( String[] files, long hwnd );
 			jclass cls = response->env->GetObjectClass( response->callback );
 			jmethodID approveID = response->env->GetMethodID( cls, "approve", "([Ljava/lang/String;IJ)Z" );
-			if( approveID != NULL && !response->env->CallBooleanMethod( response->callback, approveID, files, filterIndex, window ) ) {
+			bool approved = true;
+			if( approveID != NULL ) {
+				approved = response->env->CallBooleanMethod( response->callback, approveID, files, filterIndex, window );
+				if( response->env->ExceptionCheck() )
+					approved = false; // callback threw an exception --> keep dialog open
+			}
+			if( response->env->ExceptionCheck() ) {
+				// print stack trace and clear exception because further JNI calls
+				// are not allowed while an exception is pending
+				response->env->ExceptionDescribe();
+				response->env->ExceptionClear();
+			}
+			response->env->DeleteLocalRef( files );
+			response->env->DeleteLocalRef( cls );
+			if( !approved ) {
 				g_free( saveFilename );
 				return; // keep dialog open
 			}
@@ -473,11 +489,11 @@ JNIEXPORT jobjectArray JNICALL Java_com_formdev_flatlaf_ui_FlatNativeLinuxLibrar
 			GtkSettings *settings = gtk_settings_get_for_screen( screen );
 
 			// get current GTK theme
-			gchar* currentGtkTheme;
+			gchar* currentGtkTheme = NULL;
 			g_object_get( settings, "gtk-theme-name", &currentGtkTheme, NULL );
 
 			const char* darkSuffix = "-dark";
-			bool isDarkGtkTheme = g_str_has_suffix( currentGtkTheme, darkSuffix );
+			bool isDarkGtkTheme = (currentGtkTheme != NULL && g_str_has_suffix( currentGtkTheme, darkSuffix ));
 			if( isDarkGtkTheme && dark == 0 ) {
 				// current GTK theme is dark, but FlatLaf theme is light
 				// in this case, "gtk-application-prefer-dark-theme" does not work

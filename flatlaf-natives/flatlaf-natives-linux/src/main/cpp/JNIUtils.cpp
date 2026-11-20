@@ -26,15 +26,18 @@
 
 //---- class AutoReleaseStringUTF8 --------------------------------------------
 
-AutoReleaseStringUTF8::AutoReleaseStringUTF8( JNIEnv* _env, jstring _javaString ) {
+AutoReleaseStringUTF8::AutoReleaseStringUTF8( JNIEnv* _env, jstring _javaString, bool _deleteLocalRef ) {
 	env = _env;
 	javaString = _javaString;
+	deleteLocalRef = _deleteLocalRef;
 	chars = (javaString != NULL) ? env->GetStringUTFChars( javaString, NULL ) : NULL;
 }
 
 AutoReleaseStringUTF8::~AutoReleaseStringUTF8() {
 	if( chars != NULL )
 		env->ReleaseStringUTFChars( javaString, chars );
+	if( deleteLocalRef && javaString != NULL )
+		env->DeleteLocalRef( javaString );
 }
 
 //---- JNI methods ------------------------------------------------------------
