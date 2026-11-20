@@ -43,6 +43,9 @@ public class FlatSystemFileChooserLinuxTest
 				JOptionPane.showMessageDialog( null, "FlatLaf native library not loaded" );
 				return;
 			}
+			String gtkTheme = System.getenv( "GTK_THEME" );
+			if( gtkTheme != null && !gtkTheme.isEmpty() )
+				JOptionPane.showMessageDialog( null, "GTK_THEME is set to '" + gtkTheme + "', which prevents FlatLaf light/dark handling." );
 
 			FlatTestFrame frame = FlatTestFrame.create( args, "FlatSystemFileChooserLinuxTest" );
 			FlatSystemFileChooserTest.addListeners( frame );

@@ -29,6 +29,7 @@
 
 // declare external methods
 extern Window getWindowHandle( JNIEnv* env, JAWT* awt, jobject window, Display** display_return );
+extern void setGtkThemeAppearance( GdkScreen* screen, int dark );
 
 // declare internal methods
 static jobjectArray fileListToStringArray( JNIEnv* env, GSList* fileList );
@@ -558,33 +559,7 @@ JNIEXPORT jobjectArray JNICALL Java_com_formdev_flatlaf_ui_FlatNativeLinuxLibrar
 		g_signal_connect( dialog, "realize", G_CALLBACK( handle_realize ), gdkOwner );
 
 		// set light/dark appearance
-		if( dark >= 0 ) {
-			GtkSettings *settings = gtk_settings_get_for_screen( screen );
-
-			// get current GTK theme
-			gchar* currentGtkTheme = NULL;
-			g_object_get( settings, "gtk-theme-name", &currentGtkTheme, NULL );
-
-			const char* darkSuffix = "-dark";
-			bool isDarkGtkTheme = (currentGtkTheme != NULL && g_str_has_suffix( currentGtkTheme, darkSuffix ));
-			if( isDarkGtkTheme && dark == 0 ) {
-				// current GTK theme is dark, but FlatLaf theme is light
-				// in this case, "gtk-application-prefer-dark-theme" does not work
-				// and there is no "gtk-application-prefer-light-theme" setting
-				// --> try to switch to light GTK theme (if available)
-				gchar* lightGtkTheme = g_strndup( currentGtkTheme, strlen( currentGtkTheme ) - strlen( darkSuffix ) );
-				gchar* themeDir = g_strdup_printf( "/usr/share/themes/%s", lightGtkTheme );
-				if( g_file_test( themeDir, G_FILE_TEST_IS_DIR ) )
-					g_object_set( settings, "gtk-theme-name", lightGtkTheme, NULL );
-				g_free( themeDir );
-				g_free( lightGtkTheme );
-			}
-
-			g_free( currentGtkTheme );
-
-			// let GTK know whether we prefer a dark theme
-			g_object_set( settings, "gtk-application-prefer-dark-theme", (dark == 1), NULL );
-		}
+		setGtkThemeAppearance( screen, dark );
 	}
 
 	// show dialog
