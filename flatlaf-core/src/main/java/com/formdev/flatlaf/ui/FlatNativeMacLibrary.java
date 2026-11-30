@@ -45,7 +45,7 @@ import com.formdev.flatlaf.util.SystemInfo;
  */
 public class FlatNativeMacLibrary
 {
-	private static int API_VERSION_MACOS = 2006;
+	private static int API_VERSION_MACOS = 2007;
 
 	/**
 	 * Checks whether native library is loaded/available.
@@ -89,6 +89,24 @@ public class FlatNativeMacLibrary
 	 * @since 3.8
 	 */
 	public native static boolean refreshScreenMenuBar();
+
+	/**
+	 * Registers the given TrueType/OpenType font file in CoreText (process scope).
+	 * <p>
+	 * If invoked before the JDK enumerates available fonts, the JDK loads the font
+	 * as native CoreText font, which supports font fallback (e.g. for CJK characters).
+	 * (issue #1174)
+	 * <p>
+	 * CoreText reads the font file lazily, so the file must not be deleted
+	 * while the application is running.
+	 *
+	 * @return for each font in the file three strings: PostScript name,
+	 *         "legacy" family name (nameID 1; e.g. "Inter SemiBold") and
+	 *         "legacy" subfamily name (nameID 2; e.g. "Regular" or "Bold Italic");
+	 *         or {@code null} on failure
+	 * @since 3.8.1
+	 */
+	public native static String[] registerFont( String fontPath );
 
 	/**
 	 * Registers a hit-test callback used to decide whether a mouse down event

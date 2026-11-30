@@ -72,7 +72,6 @@ import javax.swing.plaf.IconUIResource;
 import javax.swing.plaf.UIResource;
 import javax.swing.plaf.basic.BasicLookAndFeel;
 import javax.swing.plaf.metal.MetalLookAndFeel;
-import javax.swing.text.StyleContext;
 import javax.swing.text.html.HTMLEditorKit;
 import com.formdev.flatlaf.ui.FlatNativeWindowBorder;
 import com.formdev.flatlaf.ui.FlatPopupFactory;
@@ -752,13 +751,8 @@ public abstract class FlatLaf
 	}
 
 	static FontUIResource createCompositeFont( String family, int style, int size ) {
-		// load lazy font family
-		FontUtils.loadFontFamily( family );
-
-		// using StyleContext.getFont() here because it uses
-		// sun.font.FontUtilities.getCompositeFontUIResource()
-		// and creates a composite font that is able to display all Unicode characters
-		Font font = StyleContext.getDefaultStyleContext().getFont( family, style, size );
+		// create a composite font that is able to display all Unicode characters
+		Font font = FontUtils.getCompositeFont( family, style, size );
 		return (font instanceof FontUIResource) ? (FontUIResource) font : new FontUIResource( font );
 	}
 
