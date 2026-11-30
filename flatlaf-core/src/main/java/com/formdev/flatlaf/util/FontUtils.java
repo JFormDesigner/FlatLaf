@@ -33,9 +33,13 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.zip.CRC32;
 import java.util.zip.CheckedInputStream;
@@ -209,6 +213,24 @@ public class FontUtils
 	 * <p>
 	 * Registering fonts in CoreText is cheap. CoreText reads font files lazily
 	 * and fonts are not parsed in Java.
+	 * <p>
+	 * Installed fonts are preferred over bundled fonts (per family).
+	 * This is the same behavior as in the JDK (see {@code sun.font.SunFontManager.registerFont(Font)}),
+	 * which does not register a font if a font with the same family name is already installed.
+	 * If a font with the expected PostScript name (file name without extension)
+	 * is installed, the bundled font is not registered (and not extracted from the JAR).
+	 * If only some fonts of a CoreText family are installed, bundled fonts of that family
+	 * are unregistered from CoreText before the JDK enumerates fonts (to avoid mixing
+	 * installed and bundled fonts in a family):
+	 * <ul>
+	 * <li>If the Java ("legacy") family of a bundled font is installed
+	 *     (e.g. only "Inter Regular" is installed and bundled font is "Inter Bold"),
+	 *     the bundled font is not used and the JDK derives missing styles
+	 *     from the installed fonts.
+	 * <li>Otherwise (e.g. "Inter Regular" is installed and bundled font is "Inter SemiBold")
+	 *     the bundled font is registered in Java (without font fallback),
+	 *     as on Windows and Linux.
+	 * </ul>
 	 */
 	private static class MacFonts
 	{
@@ -218,6 +240,8 @@ public class FontUtils
 		private static boolean verified;
 		/** True while registering lazy font families in CoreText. */
 		private static boolean installingLazy;
+		/** Bundled font files registered in CoreText. */
+		private static Set<File> registeredFiles;
 		/**
 		 * Family names (as used by Java) that are not families in CoreText
 		 * (e.g. "Inter SemiBold" is part of family "Inter" in CoreText)
@@ -229,27 +253,47 @@ public class FontUtils
 			final String psName;
 			final String family;
 			final String subfamily;
+			final String ctFamily;
 			final File file;
 			final boolean lazy;
+			/** True if installed font is used instead of bundled font. */
+			final boolean installed;
+			/** True if bundled font was unregistered from CoreText and should be registered in Java. */
+			boolean javaOnly;
 
-			PendingFont( String psName, String family, String subfamily, File file, boolean lazy ) {
-				this.psName = psName;
-				this.family = family;
-				this.subfamily = subfamily;
+			PendingFont( String[] names, int i, File file, boolean lazy, boolean installed ) {
+				this.psName = names[i];
+				this.family = names[i + 1];
+				this.subfamily = names[i + 2];
+				this.ctFamily = names[i + 3];
 				this.file = file;
 				this.lazy = lazy;
+				this.installed = installed;
 			}
 		}
 
 		/**
-		 * Registers the font in CoreText.
+		 * Registers the font in CoreText, or uses the installed font.
 		 *
-		 * @return {@code true} if font was registered in CoreText;
+		 * @return {@code true} if font was registered in CoreText or installed font is used;
 		 *         {@code false} if font should be registered in Java
 		 */
 		static synchronized boolean install( URL url ) {
 			if( verified || !FlatNativeMacLibrary.isLoaded() )
 				return false;
+
+			// prefer installed font
+			// (bundled font files are named like the PostScript name of the font)
+			String psName = baseFileName( url );
+			String[] installed = (psName != null) ? FlatNativeMacLibrary.getAvailableFont( psName ) : null;
+			if( installed != null && installed.length == 5 ) {
+				File file = new File( installed[4] );
+				if( registeredFiles != null && registeredFiles.contains( file ) )
+					return true; // already registered (e.g. installed twice)
+
+				addPendingFont( installed, 0, file, true );
+				return true;
+			}
 
 			// CoreText requires a font file
 			File file = getFontFile( url );
@@ -257,14 +301,86 @@ public class FontUtils
 				return false;
 
 			String[] names = FlatNativeMacLibrary.registerFont( file.getAbsolutePath() );
-			if( names == null || names.length < 3 )
+			if( names == null || names.length < 4 )
 				return false;
 
+			if( registeredFiles == null )
+				registeredFiles = new HashSet<>();
+			registeredFiles.add( file );
+
+			for( int i = 0; i + 3 < names.length; i += 4 )
+				addPendingFont( names, i, file, false );
+			return true;
+		}
+
+		private static void addPendingFont( String[] names, int i, File file, boolean installed ) {
 			if( pendingFonts == null )
 				pendingFonts = new ArrayList<>();
-			for( int i = 0; i + 2 < names.length; i += 3 )
-				pendingFonts.add( new PendingFont( names[i], names[i + 1], names[i + 2], file, installingLazy ) );
-			return true;
+			pendingFonts.add( new PendingFont( names, i, file, installingLazy, installed ) );
+		}
+
+		/**
+		 * Unregisters bundled fonts of CoreText families that are (partly) installed,
+		 * so that the JDK uses the installed fonts for the whole family
+		 * (and derives missing styles), instead of mixing installed and bundled fonts.
+		 */
+		private static void unregisterPartlyInstalledFamilies() {
+			if( registeredFiles == null )
+				return;
+
+			// CoreText and Java families of installed fonts
+			Set<String> installedCtFamilies = new HashSet<>();
+			Set<String> installedFamilies = new HashSet<>();
+			for( PendingFont pf : pendingFonts ) {
+				if( pf.installed ) {
+					installedCtFamilies.add( pf.ctFamily );
+					installedFamilies.add( pf.family );
+				}
+			}
+
+			// check whether CoreText families of bundled fonts contain installed fonts
+			// (e.g. bundled fonts contain "Bold", but only "Regular" is installed)
+			Set<String> checkedCtFamilies = new HashSet<>();
+			for( PendingFont pf : pendingFonts ) {
+				if( pf.installed || !checkedCtFamilies.add( pf.ctFamily ) )
+					continue;
+
+				String[] names = FlatNativeMacLibrary.getAvailableFontFamily( pf.ctFamily );
+				if( names == null )
+					continue;
+				for( int i = 0; i + 4 < names.length; i += 5 ) {
+					if( !registeredFiles.contains( new File( names[i + 4] ) ) ) {
+						installedCtFamilies.add( names[i + 3] );
+						installedFamilies.add( names[i + 1] );
+					}
+				}
+			}
+
+			if( installedCtFamilies.isEmpty() )
+				return;
+
+			// unregister bundled fonts
+			Set<File> unregisteredFiles = new HashSet<>();
+			for( Iterator<PendingFont> it = pendingFonts.iterator(); it.hasNext(); ) {
+				PendingFont pf = it.next();
+				if( pf.installed || !installedCtFamilies.contains( pf.ctFamily ) )
+					continue;
+
+				if( unregisteredFiles.add( pf.file ) ) {
+					FlatNativeMacLibrary.unregisterFont( pf.file.getAbsolutePath() );
+					registeredFiles.remove( pf.file );
+				}
+
+				if( installedFamilies.contains( pf.family ) ) {
+					// Java family is installed --> do not use bundled font
+					LoggingFacade.INSTANCE.logConfig( "FlatLaf: Using installed font family '" + pf.family
+						+ "' instead of bundled font '" + pf.psName + "'.", null );
+					it.remove();
+				} else {
+					// Java family is not installed --> register bundled font in Java
+					pf.javaOnly = true;
+				}
+			}
 		}
 
 		/**
@@ -286,38 +402,28 @@ public class FontUtils
 				}
 			}
 
-			verified = true;
-
-			if( pendingFonts == null )
+			if( pendingFonts == null ) {
+				verified = true;
 				return;
+			}
+
+			// prefer installed fonts (must be done before JDK enumerates fonts)
+			unregisterPartlyInstalledFamilies();
+
+			verified = true;
 
 			// family --> files (for lazy registration in JDK)
 			Map<String, List<File>> lazyJavaFamilies = new LinkedHashMap<>();
 
 			for( PendingFont pf : pendingFonts ) {
-				// this triggers JDK font enumeration (only once)
-				Font font = new Font( pf.psName, Font.PLAIN, 1 );
+				// bundled fonts that were unregistered from CoreText are registered in Java;
+				// other fonts only if necessary
+				if( !pf.javaOnly && !needsJavaRegistration( pf ) )
+					continue;
 
-				boolean seenByJDK = pf.psName.equals( font.getPSName() );
-				if( seenByJDK ) {
-					// Java uses the "legacy" family name (e.g. "Inter SemiBold"),
-					// but CoreText uses the typographic family name (e.g. "Inter")
-					if( pf.family.equals( font.getFamily() ) )
-						continue;
-
-					// remember alias so that getCompositeFont() can return a font with font fallback
-					if( familyAliases == null )
-						familyAliases = new HashMap<>();
-					familyAliases.computeIfAbsent( pf.family, k -> new HashMap<>() )
-						.put( styleFromSubfamily( pf.subfamily ), pf.psName );
-
-					// also register in JDK (below) so that "new Font( family, ... )" still works
-					// (without font fallback)
-				} else {
-					// font was registered in CoreText too late
-					LoggingFacade.INSTANCE.logConfig( "FlatLaf: Font '" + pf.psName
-						+ "' was installed after the JDK loaded fonts. Font fallback (e.g. for CJK characters) is not available for it.", null );
-				}
+				// font collections (e.g. installed .ttc file) can not be registered in JDK
+				if( pf.installed && !isTrueTypeOrOpenTypeFile( pf.file ) )
+					continue;
 
 				// register in JDK
 				if( pf.lazy ) {
@@ -337,6 +443,39 @@ public class FontUtils
 						registerInJava( file );
 				} );
 			}
+		}
+
+		/**
+		 * Checks whether the JDK sees the font registered in CoreText (or installed),
+		 * and remembers family aliases.
+		 *
+		 * @return whether the font should be also registered in Java
+		 */
+		private static boolean needsJavaRegistration( PendingFont pf ) {
+			// this triggers JDK font enumeration (only once)
+			Font font = new Font( pf.psName, Font.PLAIN, 1 );
+
+			if( !pf.psName.equals( font.getPSName() ) ) {
+				// font was registered in CoreText too late
+				LoggingFacade.INSTANCE.logConfig( "FlatLaf: Font '" + pf.psName
+					+ "' was installed after the JDK loaded fonts. Font fallback (e.g. for CJK characters) is not available for it.", null );
+				return true;
+			}
+
+			// Java uses the "legacy" family name (e.g. "Inter SemiBold"),
+			// but CoreText uses the typographic family name (e.g. "Inter")
+			if( pf.family.equals( font.getFamily() ) )
+				return false;
+
+			// remember alias so that getCompositeFont() can return a font with font fallback
+			if( familyAliases == null )
+				familyAliases = new HashMap<>();
+			familyAliases.computeIfAbsent( pf.family, k -> new HashMap<>() )
+				.put( styleFromSubfamily( pf.subfamily ), pf.psName );
+
+			// also register in JDK so that "new Font( family, ... )" still works
+			// (without font fallback)
+			return true;
 		}
 
 		static synchronized Font getAliasFont( String family, int style, int size ) {
@@ -445,6 +584,21 @@ public class FontUtils
 				LoggingFacade.INSTANCE.logConfig( "FlatLaf: Failed to write font file for " + url, ex );
 				return null;
 			}
+		}
+
+		/**
+		 * Returns file name without extension.
+		 */
+		private static String baseFileName( URL url ) {
+			String fileName = url.getPath();
+			fileName = fileName.substring( fileName.lastIndexOf( '/' ) + 1 );
+			int dotIndex = fileName.lastIndexOf( '.' );
+			return (dotIndex > 0) ? fileName.substring( 0, dotIndex ) : null;
+		}
+
+		private static boolean isTrueTypeOrOpenTypeFile( File file ) {
+			String name = file.getName().toLowerCase( Locale.ENGLISH );
+			return name.endsWith( ".ttf" ) || name.endsWith( ".otf" );
 		}
 
 		private static String buildFileName( String baseName, long crc, long size, String ext ) {

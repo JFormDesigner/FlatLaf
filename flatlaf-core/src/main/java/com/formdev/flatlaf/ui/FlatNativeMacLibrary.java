@@ -100,13 +100,42 @@ public class FlatNativeMacLibrary
 	 * CoreText reads the font file lazily, so the file must not be deleted
 	 * while the application is running.
 	 *
-	 * @return for each font in the file three strings: PostScript name,
-	 *         "legacy" family name (nameID 1; e.g. "Inter SemiBold") and
-	 *         "legacy" subfamily name (nameID 2; e.g. "Regular" or "Bold Italic");
+	 * @return for each font in the file four strings: PostScript name,
+	 *         "legacy" family name (nameID 1; e.g. "Inter SemiBold"),
+	 *         "legacy" subfamily name (nameID 2; e.g. "Regular" or "Bold Italic") and
+	 *         CoreText family name (usually typographic family name nameID 16; e.g. "Inter");
 	 *         or {@code null} on failure
 	 * @since 3.8.1
 	 */
 	public native static String[] registerFont( String fontPath );
+
+	/**
+	 * Unregisters a font file previously registered with {@link #registerFont(String)}.
+	 *
+	 * @since 3.8.1
+	 */
+	public native static boolean unregisterFont( String fontPath );
+
+	/**
+	 * Returns information about an available font with the given PostScript name.
+	 * Available fonts are installed fonts (and fonts registered with {@link #registerFont(String)}).
+	 *
+	 * @return five strings: PostScript name, "legacy" family name, "legacy" subfamily name,
+	 *         CoreText family name (see {@link #registerFont(String)}) and font file path;
+	 *         or {@code null} if font is not available
+	 * @since 3.8.1
+	 */
+	public native static String[] getAvailableFont( String postScriptName );
+
+	/**
+	 * Returns information about all available fonts of the given CoreText family.
+	 * Available fonts are installed fonts (and fonts registered with {@link #registerFont(String)}).
+	 *
+	 * @return for each font five strings (see {@link #getAvailableFont(String)});
+	 *         or {@code null} on failure
+	 * @since 3.8.1
+	 */
+	public native static String[] getAvailableFontFamily( String familyName );
 
 	/**
 	 * Registers a hit-test callback used to decide whether a mouse down event
