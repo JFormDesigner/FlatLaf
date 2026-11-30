@@ -23,6 +23,7 @@ plugins {
 	`flatlaf-java9`
 	`flatlaf-publish`
 	`flatlaf-sigtest`
+	id("biz.aQute.bnd.builder") version "7.5.0"
 }
 
 dependencies {
@@ -43,6 +44,21 @@ tasks {
 
 	jar {
 		archiveBaseName = "flatlaf"
+
+		extensions.configure<aQute.bnd.gradle.BundleTaskExtension> {
+			bnd("""
+				Export-Package: com.formdev.flatlaf*
+				Import-Package: \
+					net.miginfocom.*;resolution:=optional, \
+					sun.awt.shell;resolution:=optional, \
+					sun.java2d;resolution:=optional, \
+					sun.swing;resolution:=optional, \
+					*
+				Require-Capability: \
+				    osgi.extender;filter:="(&(osgi.extender=osgi.serviceloader.processor)(version>=1.0)(!(version>=2.0)))", \
+					osgi.serviceloader;filter:="(osgi.serviceloader=com.formdev.flatlaf.FlatDefaultsAddon)";cardinality:=multiple;resolution:=optional
+			""".trimIndent())
+		}
 
 		doLast {
 			ReorderJarEntries.reorderJarEntries( outputs.files.singleFile );

@@ -19,6 +19,8 @@ plugins {
 	`flatlaf-toolchain`
 	`flatlaf-module-info`
 	`flatlaf-publish`
+	id("biz.aQute.bnd.builder") version "7.5.0"
+
 }
 
 dependencies {
@@ -32,6 +34,17 @@ flatlafModuleInfo {
 java {
 	withSourcesJar()
 	withJavadocJar()
+}
+
+tasks {
+	jar {
+		extensions.configure<aQute.bnd.gradle.BundleTaskExtension> {
+			bnd("""
+				Export-Package: com.formdev.flatlaf.intellijthemes*
+			""".trimIndent())
+		}
+
+	}
 }
 
 flatlafPublish {
