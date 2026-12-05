@@ -205,9 +205,11 @@ class LinuxFontPolicy
 	private static Font getKDEFont() {
 		List<String> kdeglobals = readConfig( "kdeglobals" );
 		List<String> kcmfonts = readConfig( "kcmfonts" );
+		List<String> kwinrc = readConfig( "kwinrc" );
 
 		String generalFont = getConfigEntry( kdeglobals, "General", "font" );
 		String forceFontDPI = getConfigEntry( kcmfonts, "General", "forceFontDPI" );
+		String scale = getConfigEntry( kwinrc, "Xwayland", "Scale" );
 
 		String family = "sansserif";
 		int style = Font.PLAIN;
@@ -218,7 +220,11 @@ class LinuxFontPolicy
 			try {
 				family = strs.get( 0 );
 				size = Integer.parseInt( strs.get( 1 ) );
-				if( "75".equals( strs.get( 4 ) ) )
+				int weight = Integer.parseInt( strs.get( 4 ) );
+				int boldWeight = (strs.size() >= 16)
+					? 700 // Plasma 6 / Qt 6
+					: 75; // Plasma 5 / Qt 5
+				if( weight >= boldWeight )
 					style |= Font.BOLD;
 				if( "1".equals( strs.get( 5 ) ) )
 					style |= Font.ITALIC;
@@ -241,8 +247,20 @@ class LinuxFontPolicy
 			}
 		}
 
+		// Xwayland scale
+		double xwaylandScale = 1;
+		if( scale != null ) {
+			try {
+				xwaylandScale = Double.parseDouble( scale );
+				if( xwaylandScale <= 0 )
+					xwaylandScale = 1;
+			} catch( NumberFormatException ex ) {
+				LoggingFacade.INSTANCE.logConfig( "FlatLaf: Failed to parse XWayland 'Scale=" + scale + "'.", ex );
+			}
+		}
+
 		// scale font size
-		double fontScale = dpi / 72.0;
+		double fontScale = (dpi / 72.0) * xwaylandScale;
 		double dsize = size * fontScale;
 		size = (int) (dsize + 0.5);
 		if( size < 1 )

@@ -150,9 +150,12 @@ public class FlatScreenInfo
 		System.out.println();
 
 		// desktop properties
-		System.out.println( "win.messagebox.font:  " + toolkit.getDesktopProperty( "win.messagebox.font" ) );
-		System.out.println( "win.defaultGUI.font:  " + toolkit.getDesktopProperty( "win.defaultGUI.font" ) );
-		System.out.println( "gnome.Gtk/FontName:   " + toolkit.getDesktopProperty( "gnome.Gtk/FontName" ) );
+		System.out.println( "win.messagebox.font:           " + toolkit.getDesktopProperty( "win.messagebox.font" ) );
+		System.out.println( "win.defaultGUI.font:           " + toolkit.getDesktopProperty( "win.defaultGUI.font" ) );
+		System.out.println( "gnome.Gtk/FontName:            " + toolkit.getDesktopProperty( "gnome.Gtk/FontName" ) );
+		System.out.println( "gnome.Xft/DPI:                 " + dpi( toolkit.getDesktopProperty( "gnome.Xft/DPI" ) ) );
+		System.out.println( "gnome.Gdk/UnscaledDPI:         " + dpi( toolkit.getDesktopProperty( "gnome.Gdk/UnscaledDPI" ) ) );
+		System.out.println( "gnome.Gdk/WindowScalingFactor: " + toolkit.getDesktopProperty( "gnome.Gdk/WindowScalingFactor" ) );
 		System.out.println();
 
 		// KDE
@@ -175,6 +178,12 @@ public class FlatScreenInfo
 		return (scaleX == scaleY)
 			? String.valueOf( scaleX )
 			: scaleX + " / " + scaleY;
+	}
+
+	private static Object dpi( Object value ) {
+		return (value instanceof Integer)
+			? ((Integer)value) / 1024
+			: value;
 	}
 
 	// copy of LinuxFontPolicy.readConfig()

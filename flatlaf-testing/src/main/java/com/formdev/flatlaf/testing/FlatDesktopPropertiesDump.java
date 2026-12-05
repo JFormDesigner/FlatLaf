@@ -23,7 +23,10 @@ import java.awt.Toolkit;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.lang.reflect.Field;
+import java.util.Arrays;
 import java.util.Locale;
+import java.util.Map;
 import javax.swing.SwingUtilities;
 
 /**
@@ -69,8 +72,11 @@ public class FlatDesktopPropertiesDump
 				// text scale factor
 				textScale = roundToQuater( textScale / (float) screenScale );
 			}
-		} else
-			throw new RuntimeException( "OS not supported" );
+		} else {
+			fontScale = -1;
+			screenScale = -1;
+			textScale = -1;
+		}
 
 		File dir = new File( "dumps/desktop-properties" );
 		dir.mkdirs();
@@ -97,8 +103,9 @@ public class FlatDesktopPropertiesDump
 			out.println( "Font scale:     " + fontScale );
 			out.println();
 
-			String[] winPropNames = (String[]) toolkit.getDesktopProperty( "win.propNames" );
-			for( String propName : winPropNames ) {
+			String[] propNames = getPropNames( toolkit );
+			Arrays.sort( propNames );
+			for( String propName : propNames ) {
 				Object value = toolkit.getDesktopProperty( propName );
 				out.printf( "%-40s %s\n", propName, String.valueOf( value ) );
 			}
@@ -109,5 +116,21 @@ public class FlatDesktopPropertiesDump
 
 	private static float roundToQuater( float value ) {
 		return Math.round( value * 4f ) / 4f;
+	}
+
+	private static String[] getPropNames( Toolkit toolkit ) {
+		// make sure that desktop properties are initialized
+		toolkit.getDesktopProperty( "dummy" );
+
+		try {
+			Field f = Toolkit.class.getDeclaredField( "desktopProperties" );
+			f.setAccessible( true );
+			@SuppressWarnings( "unchecked" )
+			Map<String,Object> props = (Map<String, Object>) f.get( toolkit );
+			return props.keySet().toArray( new String[0] );
+		} catch( Exception ex ) {
+			ex.printStackTrace();
+			return null;
+		}
 	}
 }
