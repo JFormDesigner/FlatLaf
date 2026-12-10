@@ -17,6 +17,9 @@ on:
       - '!**.md'
       - '!**/.settings/**'
 
+permissions:
+  contents: read
+
 jobs:
   Fonts:
     strategy:

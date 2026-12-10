@@ -16,6 +16,9 @@ on:
       - '!**.md'
       - '!**/.settings/**'
 
+permissions:
+  contents: read
+
 jobs:
   Natives:
     runs-on: macos-latest

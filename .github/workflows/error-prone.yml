@@ -19,6 +19,9 @@ on:
       - 'flatlaf-testing/misc/**'
       - 'images/**'
 
+permissions:
+  contents: read
+
 jobs:
   error-prone:
     runs-on: ubuntu-latest

@@ -16,6 +16,11 @@ on:
       - '!**.md'
       - '!**/.settings/**'
 
+permissions:
+  contents: read
+  # SignPath reads the job details and downloads the unsigned DLLs artifact with this token
+  actions: read
+
 jobs:
   Natives:
     runs-on: windows-latest
