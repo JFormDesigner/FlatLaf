@@ -24,17 +24,17 @@ jobs:
     runs-on: macos-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Java 17
-        uses: ./.github/actions/setup-java
+        uses: $/.github/actions/setup-java
         with:
           java-version: 17  # for JNI headers (see flatlaf-jni-headers plugin)
 
       - name: Cache Gradle
-        uses: ./.github/actions/cache-gradle
+        uses: $/.github/actions/cache-gradle
 
       - name: Build with Gradle
         run: ./gradlew build-natives --no-daemon
@@ -111,7 +111,7 @@ jobs:
           done
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: FlatLaf-natives-build-artifacts-macos-latest
           path: |

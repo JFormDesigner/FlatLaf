@@ -24,15 +24,15 @@ jobs:
     if: github.repository == 'JFormDesigner/FlatLaf'
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Java
-        uses: ./.github/actions/setup-java
+        uses: $/.github/actions/setup-java
 
       - name: Cache Gradle
-        uses: ./.github/actions/cache-gradle
+        uses: $/.github/actions/cache-gradle
 
       - name: Publish PR snapshot to Sonatype Central
         run: >

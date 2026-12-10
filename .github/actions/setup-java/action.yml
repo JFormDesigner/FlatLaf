@@ -10,7 +10,7 @@ runs:
   steps:
 
     - name: Setup Java ${{ inputs.java-version }}
-      uses: actions/setup-java@v6
+      uses: actions/setup-java@v6.3.0
       with:
         java-version: ${{ inputs.java-version }}
         distribution: temurin  # pre-installed on GitHub-hosted runners
