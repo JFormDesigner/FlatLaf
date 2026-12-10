@@ -67,6 +67,8 @@ public class TestFlatSwingXStyling
 		assertEquals( "chevron", ui.arrowType );
 		c.putClientProperty( FlatClientProperties.STYLE, "disabledBackground: #fff" );
 		assertEquals( Color.white, ui.disabledBackground );
+		c.putClientProperty( FlatClientProperties.STYLE, "inactiveBackground: #fff" );
+		assertEquals( Color.white, ui.inactiveBackground );
 		c.putClientProperty( FlatClientProperties.STYLE, "buttonBackground: #fff" );
 		assertEquals( Color.white, ui.buttonBackground );
 		c.putClientProperty( FlatClientProperties.STYLE, "buttonArrowColor: #fff" );

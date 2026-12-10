@@ -17,6 +17,8 @@ FlatLaf Change Log
   load on older Linux distributions (e.g. RHEL 8, Debian 11, Ubuntu 20.04). Now
   they require only glibc 2.17 (arm64) or 2.4 (x86_64). (issue #1170)
 - Linux with KDE: Fixed detection of display scale factor. (issue #1147)
+- SwingX: `JXDatePicker` now uses inactive background color (same as text
+  fields) if not editable. (issue #1177)
 
 
 ## 3.8

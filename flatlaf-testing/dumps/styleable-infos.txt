@@ -1315,6 +1315,7 @@ error.focusedBorderColor                           java.awt.Color
 focusColor                                         java.awt.Color
 focusedBorderColor                                 java.awt.Color
 focusWidth                                         int
+inactiveBackground                                 java.awt.Color
 innerFocusWidth                                    float
 innerOutlineWidth                                  float
 outline                                            java.lang.String

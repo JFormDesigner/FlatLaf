@@ -73,6 +73,7 @@ public class FlatDatePickerUI
 	/** @since 3.8 @Styleable */ protected Color disabledBorderColor;
 
 	/** @since 3.8 */ @Styleable protected Color disabledBackground;
+	/** @since 3.8.1 */ @Styleable protected Color inactiveBackground;
 
 	/** @since 3.8 */ @Styleable protected Color buttonBackground;
 	/** @since 3.8 */ @Styleable protected Color buttonArrowColor;
@@ -102,6 +103,7 @@ public class FlatDatePickerUI
 		disabledBorderColor = UIManager.getColor( "Component.disabledBorderColor" );
 
 		disabledBackground = UIManager.getColor( "ComboBox.disabledBackground" );
+		inactiveBackground = UIManager.getColor( "TextField.inactiveBackground" );
 
 		buttonBackground = UIManager.getColor( "ComboBox.buttonBackground" );
 		buttonArrowColor = UIManager.getColor( "ComboBox.buttonArrowColor" );
@@ -149,6 +151,7 @@ public class FlatDatePickerUI
 		disabledBorderColor = null;
 
 		disabledBackground = null;
+		inactiveBackground = null;
 
 		buttonBackground = null;
 		buttonArrowColor = null;
@@ -311,14 +314,15 @@ public class FlatDatePickerUI
 		int arrowX = popupButton.getX();
 		int arrowWidth = popupButton.getWidth();
 		boolean enabled = c.isEnabled();
+		boolean editable = datePicker.isEditable();
 		boolean isLeftToRight = c.getComponentOrientation().isLeftToRight();
 
 		// paint background
-		g2.setColor( enabled ? c.getBackground() : disabledBackground );
+		g2.setColor( getBackground( enabled, editable ) );
 		FlatUIUtils.paintComponentBackground( g2, 0, 0, width, height, focusWidth, arc );
 
 		// paint arrow button background
-		if( enabled ) {
+		if( enabled && editable ) {
 			g2.setColor( buttonBackground );
 			Shape oldClip = g2.getClip();
 			if( isLeftToRight )
@@ -338,6 +342,31 @@ public class FlatDatePickerUI
 		paint( g, c );
 
 		FlatUIUtils.resetRenderingHints( g2, oldRenderingHints );
+	}
+
+	private Color getBackground( boolean enabled, boolean editable ) {
+		if( !enabled )
+			return disabledBackground;
+
+		Color background = datePicker.getBackground();
+
+		// always use explicitly set color
+		if( !(background instanceof UIResource) )
+			return background;
+
+		// use inactive background if not editable (same as in text fields)
+		if( !editable && inactiveBackground != null )
+			return inactiveBackground;
+
+		return background;
+	}
+
+	@Override
+	protected void updateFromEditableChanged() {
+		super.updateFromEditableChanged();
+
+		// repaint to update background
+		datePicker.repaint();
 	}
 
 	//---- class DefaultEditor ------------------------------------------------
