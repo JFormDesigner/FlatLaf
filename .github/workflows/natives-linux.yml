@@ -50,6 +50,8 @@ jobs:
         run: apt-get install --yes --no-install-recommends git ca-certificates build-essential libxt-dev libgtk-3-dev
 
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # in container, HOME is /github/home, but Java uses home directory of root user (/root) for 'user.home'
       # --> Gradle would use /root/.gradle, but actions/cache caches ~/.gradle (/github/home/.gradle)
