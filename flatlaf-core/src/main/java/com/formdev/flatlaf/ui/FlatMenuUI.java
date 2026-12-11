@@ -142,7 +142,7 @@ public class FlatMenuUI
 		super.installComponents( menuItem );
 
 		// update HTML renderer if necessary
-		FlatHTML.updateRendererCSSFontBaseSize( menuItem );
+		FlatHTML.installFixes( menuItem );
 	}
 
 	protected FlatMenuItemRenderer createRenderer() {

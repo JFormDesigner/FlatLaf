@@ -61,7 +61,7 @@ public class FlatToolTipUI
 		super.installUI( c );
 
 		// update HTML renderer if necessary
-		FlatHTML.updateRendererCSSFontBaseSize( c );
+		FlatHTML.installFixes( c );
 	}
 
 	@Override

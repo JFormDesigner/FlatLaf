@@ -32,10 +32,12 @@ import javax.swing.plaf.basic.BasicHTML;
 import javax.swing.text.AttributeSet;
 import javax.swing.text.Document;
 import javax.swing.text.LabelView;
+import javax.swing.text.ParagraphView;
 import javax.swing.text.Style;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.View;
 import javax.swing.text.html.CSS;
+import javax.swing.text.html.HTML;
 import javax.swing.text.html.HTMLDocument;
 import javax.swing.text.html.StyleSheet;
 
@@ -46,6 +48,18 @@ import javax.swing.text.html.StyleSheet;
 public class FlatHTML
 {
 	private FlatHTML() {}
+
+	/**
+	 * @since 3.8.1
+	 */
+	public static void installFixes( JComponent c ) {
+		View view = (View) c.getClientProperty( BasicHTML.propertyKey );
+		if( view == null )
+			return;
+
+		updateRendererCSSFontBaseSizeImpl( c, view );
+		fixRendererPreferredWidthImpl( view );
+	}
 
 	/**
 	 * Adds CSS rule BASE_SIZE to the style sheet of the HTML view,
@@ -61,6 +75,10 @@ public class FlatHTML
 		if( view == null )
 			return;
 
+		updateRendererCSSFontBaseSizeImpl( c, view );
+	}
+
+	private static void updateRendererCSSFontBaseSizeImpl( JComponent c, View view ) {
 //		dumpViews( view, 0 );
 
 		Document doc = view.getDocument();
@@ -273,13 +291,126 @@ debug*/
 
 	/**
 	 * Invokes {@link #updateRendererCSSFontBaseSize(JComponent)}
+	 * and {@link #fixRendererPreferredWidth(JComponent)}
 	 * for {@link BasicHTML#propertyKey} property change events,
 	 * which are fired when {@link BasicHTML#updateRenderer(JComponent, String)}
 	 * updates the HTML view.
 	 */
 	public static void propertyChange( PropertyChangeEvent e ) {
-		if( BasicHTML.propertyKey.equals( e.getPropertyName() ) && e.getNewValue() instanceof View )
-			updateRendererCSSFontBaseSize( (JComponent) e.getSource() );
+		if( BasicHTML.propertyKey.equals( e.getPropertyName() ) && e.getNewValue() instanceof View ) {
+			JComponent c = (JComponent) e.getSource();
+			View view = (View) e.getNewValue();
+
+			updateRendererCSSFontBaseSizeImpl( c, view );
+			fixRendererPreferredWidthImpl( view );
+		}
+	}
+
+	/**
+	 * Fixes preferred width of HTML view, which may be too small (by less than one pixel)
+	 * because {@link javax.swing.text.FlowView} (superclass of paragraph views)
+	 * truncates fractional preferred spans to integer.
+	 * This may happen for text with fractional glyph advances (e.g. Arabic or other
+	 * bidirectional/complex text, or on HiDPI screens with fractional scale factors).
+	 * Because the HTML view is initially laid out to its (truncated) preferred width,
+	 * and that width is also used as preferred width of the component,
+	 * the text would wrap (e.g. last word moves to second line).
+	 * <p>
+	 * Fixed by increasing the width of the HTML view by one pixel,
+	 * but only if this reduces the height of the HTML view (avoids wrapping).
+	 * <p>
+	 * This method should be invoked after {@link BasicHTML#updateRenderer(JComponent, String)}.
+	 */
+	static void fixRendererPreferredWidth( JComponent c ) {
+		View view = (View) c.getClientProperty( BasicHTML.propertyKey );
+		if( view == null )
+			return;
+
+		fixRendererPreferredWidthImpl( view );
+	}
+
+	private static void fixRendererPreferredWidthImpl( View view ) {
+		// BasicHTML.Renderer.getPreferredSpan(X_AXIS) returns the width the view is currently laid out to
+		float width = view.getPreferredSpan( View.X_AXIS );
+		float height = view.getPreferredSpan( View.Y_AXIS );
+		if( width <= 0 || height <= 0 )
+			return;
+
+		// avoid (expensive) layout passes if there is no wrapped paragraph
+		// (the view is already laid out, so this is a quick check without any layout)
+		if( !hasWrappedParagraph( view ) )
+			return;
+
+		// try increasing width by 1px
+		view.setSize( width + 1, height );
+
+		// in some cases, 1px is not enough, try 2px
+		if( hasWrappedParagraph( view ) )
+			view.setSize( width + 2, height );
+
+		if( view.getPreferredSpan( View.Y_AXIS ) >= height ) {
+			// no improvement --> restore original width
+			view.setSize( width, height );
+		}
+	}
+
+	/**
+	 * Returns whether the given view contains a paragraph that has been wrapped
+	 * (contains a row that does not end with a <code>&lt;br&gt;</code> tag),
+	 * although it is laid out to (at least) its preferred width.
+	 * This happens if the preferred width was truncated.
+	 * Paragraphs that are intentionally wrapped (e.g. because of {@code <body width=200>})
+	 * are laid out to a width smaller than their preferred width.
+	 */
+	private static boolean hasWrappedParagraph( View view ) {
+		int viewCount = view.getViewCount();
+		if( view instanceof ParagraphView ) {
+			// only one row --> not wrapped
+			if( viewCount <= 1 )
+				return false;
+
+			// if paragraph width is smaller than preferred width (e.g. <p width=50>) --> not wrapped
+			if( ((ParagraphView)view).getWidth() < view.getPreferredSpan( View.X_AXIS ) )
+				return false;
+
+			// children of paragraph view are rows;
+			// check whether there is a wrapped row
+			// (all rows except last one, which do not end with <br>)
+			boolean wrapped = false;
+			for( int i = 0; i < viewCount - 1; i++ ) {
+				View row = view.getView( i );
+				int count = row.getViewCount();
+				if( count > 0 && !isBR( row.getView( count - 1 ) ) ) {
+					wrapped = true;
+					break;
+				}
+			}
+			if( !wrapped )
+				return false;
+
+			// if any view (in all rows) has fractional width --> preferred width may be truncated
+			for( int i = 0; i < viewCount; i++ ) {
+				View row = view.getView( i );
+				int count = row.getViewCount();
+				for( int j = 0; j < count; j++ ) {
+					float width = row.getView( j ).getPreferredSpan( View.X_AXIS );
+					if( (int) width != width )
+						return true;
+				}
+			}
+			return false;
+		}
+
+		for( int i = 0; i < viewCount; i++ ) {
+			if( hasWrappedParagraph( view.getView( i ) ) )
+				return true;
+		}
+		return false;
+	}
+
+	private static boolean isBR( View view ) {
+		AttributeSet attributes = view.getElement().getAttributes();
+		return attributes != null && attributes.getAttribute( StyleConstants.NameAttribute ) == HTML.Tag.BR;
 	}
 
 /*debug
@@ -291,13 +422,24 @@ debug*/
 
 	public static void dumpViews( View view, int indent ) {
 		for( int i = 0; i < indent; i++ )
-			System.out.print( "    " );
+			System.out.print( "  " );
 
-		System.out.printf( "%s @%-8x   %3d,%2d",
+		String tag = "";
+		AttributeSet elemAttrs = view.getElement().getAttributes();
+		if( elemAttrs != null ) {
+			Object v = elemAttrs.getAttribute( StyleConstants.NameAttribute );
+			tag = "<" + v + ">";
+		}
+
+		float prefWidth = view.getPreferredSpan( View.X_AXIS );
+		System.out.printf( "%s %s @%-8x   %3d,%2d",
 			view.getClass().isAnonymousClass() ? view.getClass().getName() : view.getClass().getSimpleName(),
+			tag,
 			System.identityHashCode( view ),
-			(int) view.getPreferredSpan( View.X_AXIS ),
+			(int) prefWidth,
 			(int) view.getPreferredSpan( View.Y_AXIS ) );
+		if( (int) prefWidth != prefWidth )
+			System.out.print( " width=" + prefWidth );
 
 		AttributeSet attrs = view.getAttributes();
 		if( attrs != null ) {
@@ -308,10 +450,13 @@ debug*/
 		if( view instanceof javax.swing.text.GlyphView ) {
 			javax.swing.text.GlyphView gview = ((javax.swing.text.GlyphView)view);
 			java.awt.Font font = gview.getFont();
-			System.out.printf( "   %3d-%-3d  %s %2d (@%x)  #%06x  '%s'",
-				gview.getStartOffset(), gview.getEndOffset() - 1,
-				font.getName(), font.getSize(), System.identityHashCode( font ),
-				gview.getForeground().getRGB() & 0xffffff,
+			System.out.printf( "   %3d-%-3d",
+				gview.getStartOffset(), gview.getEndOffset() - 1 );
+			System.out.printf( "  %s %2d (@%x)",
+				font.getName(), font.getSize(), System.identityHashCode( font ) );
+			System.out.printf( "  #%06x",
+				gview.getForeground().getRGB() & 0xffffff );
+			System.out.printf( "  '%s'",
 				gview.getText( gview.getStartOffset(), gview.getEndOffset() ) );
 		}
 		System.out.println();

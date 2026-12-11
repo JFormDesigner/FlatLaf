@@ -6,6 +6,8 @@ FlatLaf Change Log
 - ScaledImageIcon: Support animated images (e.g. animated GIFs). (issue #1169)
 - Fonts: Bundled fonts (e.g. Inter or JetBrains Mono) did not display CJK
   characters on macOS. (issue #1174)
+- HTML: Fixed unexpected wrapping of text with fractional glyph widths (e.g.
+  Arabic text) on HiDPI screens with scale factors like 150%. (issue #1167)
 - macOS native library:
   - Now digitally signed with Apple Developer ID certificate. This allows
     notarization of macOS apps that bundle FlatLaf.

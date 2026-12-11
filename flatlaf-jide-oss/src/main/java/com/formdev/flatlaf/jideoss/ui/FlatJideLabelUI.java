@@ -72,7 +72,7 @@ public class FlatJideLabelUI
 		super.installComponents( c );
 
 		// update HTML renderer if necessary
-		FlatHTML.updateRendererCSSFontBaseSize( c );
+		FlatHTML.installFixes( c );
 	}
 
 	@Override

@@ -26,11 +26,14 @@ import java.util.Map;
 import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.ListCellRenderer;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.plaf.ComponentUI;
 import javax.swing.plaf.basic.BasicHTML;
 import javax.swing.plaf.basic.BasicLabelUI;
+import javax.swing.table.TableCellRenderer;
+import javax.swing.tree.TreeCellRenderer;
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.ui.FlatStylingSupport.Styleable;
@@ -109,14 +112,14 @@ public class FlatLabelUI
 		super.installComponents( c );
 
 		// update HTML renderer if necessary
-		FlatHTML.updateRendererCSSFontBaseSize( c );
+		FlatHTML.installFixes( c );
 	}
 
 	@Override
 	public void propertyChange( PropertyChangeEvent e ) {
+		JLabel label = (JLabel) e.getSource();
 		String name = e.getPropertyName();
 		if( name.equals( FlatClientProperties.STYLE ) || name.equals( FlatClientProperties.STYLE_CLASS ) ) {
-			JLabel label = (JLabel) e.getSource();
 			if( shared && FlatStylingSupport.hasStyleProperty( label ) ) {
 				// unshare component UI if necessary
 				// updateUI() invokes installStyle() from installUI()
@@ -127,8 +130,22 @@ public class FlatLabelUI
 			HiDPIUtils.repaint( label );
 		}
 
+		boolean isCellRenderer =
+			label instanceof ListCellRenderer ||
+			label instanceof TableCellRenderer ||
+			label instanceof TreeCellRenderer;
+		Object oldHtmlView = isCellRenderer ? label.getClientProperty( BasicHTML.propertyKey ) : null;
+
 		super.propertyChange( e );
 		FlatHTML.propertyChange( e );
+
+		// cell renderers (e.g. DefaultListCellRenderer) do not fire property change events
+		// for BasicHTML.propertyKey (see their firePropertyChange() overrides)
+		// --> FlatHTML.propertyChange() is not invoked when HTML view changes
+		//     but some other property change events are fired
+		//     (e.g. "text" and "graphicsConfiguration")
+		if( isCellRenderer && label.getClientProperty( BasicHTML.propertyKey ) != oldHtmlView )
+			FlatHTML.fixRendererPreferredWidth( label );
 	}
 
 	/** @since 2 */

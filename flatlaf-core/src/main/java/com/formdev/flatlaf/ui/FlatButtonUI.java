@@ -313,10 +313,6 @@ public class FlatButtonUI
 
 	protected void propertyChange( AbstractButton b, PropertyChangeEvent e ) {
 		switch( e.getPropertyName() ) {
-			case BasicHTML.propertyKey:
-				FlatHTML.updateRendererCSSFontBaseSize( b );
-				break;
-
 			case SQUARE_SIZE:
 			case MINIMUM_WIDTH:
 			case MINIMUM_HEIGHT:
@@ -344,6 +340,8 @@ public class FlatButtonUI
 				HiDPIUtils.repaint( b );
 				break;
 		}
+
+		FlatHTML.propertyChange( e );
 	}
 
 	/** @since 2 */
