@@ -26,7 +26,8 @@ jobs:
     runs-on: macos-latest
 
     steps:
-      - uses: $/.github/actions/checkout
+      - name: Checkout
+        uses: $/.github/actions/checkout
 
       - name: Setup Java 17
         uses: $/.github/actions/setup-java

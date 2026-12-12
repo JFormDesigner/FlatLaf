@@ -36,7 +36,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
 
     steps:
-      - uses: $/.github/actions/checkout
+      - name: Checkout
+        uses: $/.github/actions/checkout
         with:
           # commit history is necessary to compare with commit of workflow run,
           # but file contents of old commits are not

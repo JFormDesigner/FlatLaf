@@ -38,7 +38,8 @@ jobs:
       github.repository == 'JFormDesigner/FlatLaf'
 
     steps:
-      - uses: $/.github/actions/checkout
+      - name: Checkout
+        uses: $/.github/actions/checkout
 
       - name: Setup Java
         uses: $/.github/actions/setup-java
