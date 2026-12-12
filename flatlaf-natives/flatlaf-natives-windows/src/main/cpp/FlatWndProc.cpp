@@ -79,6 +79,7 @@ jmethodID FlatWndProc::fireStateChangedLaterOnceMID;
 
 HWNDMap* FlatWndProc::hwndMap;
 DWORD FlatWndProc::osBuildNumber = 0;
+UINT FlatWndProc::uninstallMsg = 0;
 
 #define java_awt_Frame_ICONIFIED			1
 #define java_awt_Frame_MAXIMIZED_BOTH		(4 | 2)
@@ -118,6 +119,14 @@ HWND FlatWndProc::install( JNIEnv *env, jobject obj, jobject window ) {
 			osBuildNumber = info.dwBuildNumber;
 	}
 
+	// register message used to uninstall on the thread that owns the window
+	// (initialized lazily because static initializers are not invoked; see Runtime.cpp)
+	if( uninstallMsg == 0 ) {
+		uninstallMsg = ::RegisterWindowMessage( L"FlatLaf.FlatWndProc.uninstall" );
+		if( uninstallMsg == 0 )
+			return 0;
+	}
+
 	// get window handle
 	HWND hwnd = getWindowHandle( env, window );
 	if( hwnd == NULL || hwndMap->get( hwnd ) != NULL )
@@ -144,26 +153,23 @@ HWND FlatWndProc::install( JNIEnv *env, jobject obj, jobject window ) {
 }
 
 void FlatWndProc::uninstall( JNIEnv *env, jobject obj, HWND hwnd ) {
-	if( hwnd == NULL )
+	if( hwnd == NULL || hwndMap == NULL )
 		return;
 
-	FlatWndProc* fwp = (FlatWndProc*) hwndMap->get( hwnd );
-	if( fwp == NULL )
+	// do nothing if not installed or already uninstalled in WmDestroy()
+	if( hwndMap->get( hwnd ) == NULL )
 		return;
 
-	hwndMap->remove( hwnd );
-
-	// restore original window procedure
-	::SetWindowLongPtr( hwnd, GWLP_WNDPROC, (LONG_PTR) fwp->defaultWndProc );
+	// This method is invoked on the AWT-EventQueue thread, but the window procedure
+	// runs on the AWT-Windows thread. Deleting the FlatWndProc instance here could
+	// delete it while it is in use in WindowProc(), or delete it twice if WmDestroy()
+	// runs at the same time. So send a message to the window to restore the original
+	// window procedure and delete the instance on the thread that owns the window.
+	// SendMessage() waits until the message has been processed.
+	::SendMessage( hwnd, uninstallMsg, 0, 0 );
 
 	// show the OS window title bar
 	updateFrame( hwnd, 0 );
-
-	// cleanup
-	env->DeleteGlobalRef( fwp->obj );
-	if( fwp->background != NULL )
-		::DeleteObject( fwp->background );
-	delete fwp;
 }
 
 void FlatWndProc::initIDs( JNIEnv *env, jobject obj ) {
@@ -233,6 +239,9 @@ LRESULT CALLBACK FlatWndProc::StaticWindowProc( HWND hwnd, UINT uMsg, WPARAM wPa
  * NOTE: This method is invoked on the AWT-Windows thread (not the AWT-EventQueue thread).
  */
 LRESULT CALLBACK FlatWndProc::WindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {
+	if( uMsg == uninstallMsg )
+		return WmUninstall( hwnd );
+
 	switch( uMsg ) {
 		case WM_NCCALCSIZE:
 			return WmNcCalcSize( hwnd, uMsg, wParam, lParam );
@@ -328,20 +337,42 @@ LRESULT CALLBACK FlatWndProc::WindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, L
  * https://docs.microsoft.com/en-us/windows/win32/winmsg/wm-destroy
  */
 LRESULT FlatWndProc::WmDestroy( HWND hwnd, int uMsg, WPARAM wParam, LPARAM lParam ) {
-	// restore original window procedure
-	::SetWindowLongPtr( hwnd, GWLP_WNDPROC, (LONG_PTR) defaultWndProc );
-
 	WNDPROC defaultWndProc2 = defaultWndProc;
 
-	// cleanup
-	getEnv()->DeleteGlobalRef( obj );
-	if( background != NULL )
-		::DeleteObject( background );
-	hwndMap->remove( hwnd );
-	delete this;
+	restoreAndDelete( hwnd );
 
 	// call original AWT window procedure because it may fire window closed event in AwtWindow::WmDestroy()
 	return ::CallWindowProc( defaultWndProc2, hwnd, uMsg, wParam, lParam );
+}
+
+/**
+ * Handle uninstallMsg sent from uninstall()
+ */
+LRESULT FlatWndProc::WmUninstall( HWND hwnd ) {
+	restoreAndDelete( hwnd );
+	return 0;
+}
+
+/**
+ * Restores the original window procedure and deletes this instance.
+ * Must be invoked on the thread that owns the window (AWT-Windows thread).
+ * Do not access any fields after invoking this method.
+ */
+void FlatWndProc::restoreAndDelete( HWND hwnd ) {
+	// restore original window procedure
+	::SetWindowLongPtr( hwnd, GWLP_WNDPROC, (LONG_PTR) defaultWndProc );
+
+	// remove from map (after restoring window procedure, so that
+	// StaticWindowProc() is no longer invoked for this window)
+	hwndMap->remove( hwnd );
+
+	// cleanup
+	JNIEnv* env = getEnv();
+	if( env != NULL )
+		env->DeleteGlobalRef( obj );
+	if( background != NULL )
+		::DeleteObject( background );
+	delete this;
 }
 
 /**

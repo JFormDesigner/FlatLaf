@@ -112,6 +112,9 @@ public class FlatWindowsNativeWindowBorder
 
 	private static FlatWindowsNativeWindowBorder instance;
 
+	// message used to uninstall window procedure on the thread that owns the window
+	private static int uninstallMsg;
+
 	public static FlatNativeWindowBorder.Provider getInstance() {
 		if( instance == null )
 			instance = new FlatWindowsNativeWindowBorder();
@@ -372,6 +375,10 @@ public class FlatWindowsNativeWindowBorder
 			// get window handle
 			hwnd = new HWND( Native.getComponentPointer( window ) );
 
+			// register message used to uninstall on the thread that owns the window
+			if( uninstallMsg == 0 )
+				uninstallMsg = User32.INSTANCE.RegisterWindowMessage( "FlatLaf.FlatWndProc.uninstall" );
+
 			// replace window procedure
 			if( SystemInfo.isX86_64 )
 				defaultWndProc = User32Ex.INSTANCE.SetWindowLongPtr( hwnd, GWLP_WNDPROC, this );
@@ -387,20 +394,40 @@ public class FlatWindowsNativeWindowBorder
 		}
 
 		void uninstall() {
+			Window window = this.window;
+			if( window == null )
+				return; // already uninstalled in WmDestroy()
+
 			window.removePropertyChangeListener( "background", this );
 
+			// This method is invoked on the AWT-EventQueue thread, but the window procedure
+			// runs on the AWT-Windows thread. Cleaning up here could happen while
+			// the window procedure is in use, or at the same time as WmDestroy().
+			// So send a message to the window to restore the original window procedure
+			// and clean up on the thread that owns the window.
+			// SendMessage() waits until the message has been processed.
+			User32.INSTANCE.SendMessage( hwnd, uninstallMsg, new WPARAM(), new LPARAM() );
+
+			// show the OS window title bar
+			updateFrame( 0 );
+		}
+
+		/**
+		 * Restores the original window procedure and cleans up.
+		 * Must be invoked on the thread that owns the window (AWT-Windows thread).
+		 */
+		private void restoreAndCleanup( HWND hwnd ) {
 			// restore original window procedure
 			if( SystemInfo.isX86_64 )
 				User32Ex.INSTANCE.SetWindowLongPtr( hwnd, GWLP_WNDPROC, defaultWndProc );
 			else
 				User32Ex.INSTANCE.SetWindowLong( hwnd, GWLP_WNDPROC, defaultWndProc );
 
-			// show the OS window title bar
-			updateFrame( 0 );
-
 			// cleanup
-			if( background != null )
+			if( background != null ) {
 				GDI32.INSTANCE.DeleteObject( background );
+				background = null;
+			}
 			window = null;
 		}
 
@@ -450,6 +477,9 @@ public class FlatWindowsNativeWindowBorder
 		 */
 		@Override
 		public LRESULT callback( HWND hwnd, int uMsg, WPARAM wParam, LPARAM lParam ) {
+			if( uMsg == uninstallMsg )
+				return WmUninstall( hwnd );
+
 			long wparam = wParam.longValue();
 			switch( uMsg ) {
 				case WM_NCCALCSIZE:
@@ -548,19 +578,18 @@ public class FlatWindowsNativeWindowBorder
 			// call original AWT window procedure because it may fire window closed event in AwtWindow::WmDestroy()
 			LRESULT lResult = User32Ex.INSTANCE.CallWindowProc( defaultWndProc, hwnd, uMsg, wParam, lParam );
 
-			// restore original window procedure
-			if( SystemInfo.isX86_64 )
-				User32Ex.INSTANCE.SetWindowLongPtr( hwnd, GWLP_WNDPROC, defaultWndProc );
-			else
-				User32Ex.INSTANCE.SetWindowLong( hwnd, GWLP_WNDPROC, defaultWndProc );
-
-			// cleanup
 			windowsMap.remove( window );
-			if( background != null )
-				GDI32.INSTANCE.DeleteObject( background );
-			window = null;
+			restoreAndCleanup( hwnd );
 
 			return lResult;
+		}
+
+		/**
+		 * Handle uninstallMsg sent from uninstall()
+		 */
+		private LRESULT WmUninstall( HWND hwnd ) {
+			restoreAndCleanup( hwnd );
+			return new LRESULT( 0 );
 		}
 
 		/**
