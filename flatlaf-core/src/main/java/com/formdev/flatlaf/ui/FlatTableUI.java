@@ -302,8 +302,7 @@ public class FlatTableUI
 		};
 		table.addPropertyChangeListener( propertyChangeListener );
 
-		if( selectionArc > 0 )
-			installRepaintRoundedSelectionListeners();
+		installRepaintSelectionListeners();
 	}
 
 	@Override
@@ -401,8 +400,6 @@ public class FlatTableUI
 	protected Object applyStyleProperty( String key, Object value ) {
 		if( "rowHeight".equals( key ) && value instanceof Integer )
 			value = UIScale.scale( (Integer) value );
-		else if( "selectionArc".equals( key ) && value instanceof Integer && (Integer) value > 0 )
-			installRepaintRoundedSelectionListeners();
 
 		return FlatStylingSupport.applyToAnnotatedObjectOrComponent( this, table, key, value );
 	}
@@ -684,9 +681,9 @@ public class FlatTableUI
 		ui.paintCellSelection( g, row, column, x, y, width, height );
 	}
 
-	private void installRepaintRoundedSelectionListeners() {
+	private void installRepaintSelectionListeners() {
 		if( rowSelectionListener == null ) {
-			rowSelectionListener = this::repaintRoundedRowSelection;
+			rowSelectionListener = this::repaintRowSelection;
 			table.getSelectionModel().addListSelectionListener( rowSelectionListener );
 		}
 
@@ -694,7 +691,7 @@ public class FlatTableUI
 			columnSelectionListener = new TableColumnModelListener() {
 				@Override
 				public void columnSelectionChanged( ListSelectionEvent e ) {
-					repaintRoundedColumnSelection( e );
+					repaintColumnSelection( e );
 				}
 				@Override public void columnRemoved( TableColumnModelEvent e ) {}
 				@Override public void columnMoved( TableColumnModelEvent e ) {}
@@ -705,8 +702,20 @@ public class FlatTableUI
 		}
 	}
 
-	private void repaintRoundedRowSelection( ListSelectionEvent e ) {
-		if( selectionArc <= 0 || !table.getRowSelectionAllowed() )
+	/**
+	 * Repaints changed row selection if necessary:
+	 * <ul>
+	 * <li>For rounded selection, rows before and after changed selection are also repainted.
+	 * <li>If {@link FixIntercellSpacingGraphics} is active, intercell spacing is
+	 *     also repainted. JTable repaints only the cells, without bottom/right
+	 *     intercell spacing, which would leave selection background
+	 *     (painted into intercell spacing) on previously selected rows. (issue #1176)
+	 * </ul>
+	 */
+	private void repaintRowSelection( ListSelectionEvent e ) {
+		boolean rounded = (selectionArc > 0 && table.getRowSelectionAllowed());
+		boolean includeSpacing = isFixIntercellSpacingActive();
+		if( !rounded && !includeSpacing )
 			return;
 
 		int rowCount = table.getRowCount();
@@ -714,16 +723,23 @@ public class FlatTableUI
 		if( rowCount <= 0 || columnCount <= 0 )
 			return;
 
-		// repaint including rows before and after changed selection
-		int firstRow = Math.max( 0, Math.min( e.getFirstIndex() - 1, rowCount - 1 ) );
-		int lastRow = Math.max( 0, Math.min( e.getLastIndex() + 1, rowCount - 1 ) );
-		Rectangle firstRect = table.getCellRect( firstRow, 0, false );
-		Rectangle lastRect = table.getCellRect( lastRow, columnCount - 1, false );
+		// for rounded selection, repaint including rows before and after changed selection
+		int extra = rounded ? 1 : 0;
+		int firstRow = Math.max( 0, Math.min( e.getFirstIndex() - extra, rowCount - 1 ) );
+		int lastRow = Math.max( 0, Math.min( e.getLastIndex() + extra, rowCount - 1 ) );
+		Rectangle firstRect = table.getCellRect( firstRow, 0, includeSpacing );
+		Rectangle lastRect = table.getCellRect( lastRow, columnCount - 1, includeSpacing );
 		table.repaint( firstRect.union( lastRect ) );
 	}
 
-	private void repaintRoundedColumnSelection( ListSelectionEvent e ) {
-		if( selectionArc <= 0 || !table.getColumnSelectionAllowed() )
+	/**
+	 * Repaints changed column selection if necessary.
+	 * See {@link #repaintRowSelection(ListSelectionEvent)} for details.
+	 */
+	private void repaintColumnSelection( ListSelectionEvent e ) {
+		boolean rounded = (selectionArc > 0 && table.getColumnSelectionAllowed());
+		boolean includeSpacing = isFixIntercellSpacingActive();
+		if( !rounded && !includeSpacing )
 			return;
 
 		int rowCount = table.getRowCount();
@@ -735,16 +751,38 @@ public class FlatTableUI
 		int firstRow = 0;
 		int lastRow = rowCount - 1;
 		if( table.getRowSelectionAllowed() ) {
-			firstRow = table.getSelectionModel().getMinSelectionIndex();
-			lastRow = table.getSelectionModel().getMaxSelectionIndex();
+			ListSelectionModel sm = table.getSelectionModel();
+			firstRow = sm.getMinSelectionIndex();
+			lastRow = sm.getMaxSelectionIndex();
+			int leadRow = sm.getLeadSelectionIndex();
+			if( leadRow >= 0 && leadRow < rowCount ) {
+				firstRow = (firstRow >= 0) ? Math.min( firstRow, leadRow ) : leadRow;
+				lastRow = (lastRow >= 0) ? Math.max( lastRow, leadRow ) : leadRow;
+			}
+			if( firstRow < 0 || lastRow < 0 )
+				return;
 		}
 
-		// repaint including columns before and after changed selection
-		int firstColumn = Math.max( 0, Math.min( e.getFirstIndex() - 1, columnCount - 1 ) );
-		int lastColumn = Math.max( 0, Math.min( e.getLastIndex() + 1, columnCount - 1 ) );
-		Rectangle firstRect = table.getCellRect( firstRow, firstColumn, false );
-		Rectangle lastRect = table.getCellRect( lastRow, lastColumn, false );
+		// for rounded selection, repaint including columns before and after changed selection
+		int extra = rounded ? 1 : 0;
+		int firstColumn = Math.max( 0, Math.min( e.getFirstIndex() - extra, columnCount - 1 ) );
+		int lastColumn = Math.max( 0, Math.min( e.getLastIndex() + extra, columnCount - 1 ) );
+		Rectangle firstRect = table.getCellRect( firstRow, firstColumn, includeSpacing );
+		Rectangle lastRect = table.getCellRect( lastRow, lastColumn, includeSpacing );
 		table.repaint( firstRect.union( lastRect ) );
+	}
+
+	/**
+	 * Returns whether {@link FixIntercellSpacingGraphics} is (probably) used when painting.
+	 * Same conditions as in {@link FixGridPaintingGraphics}.
+	 */
+	private boolean isFixIntercellSpacingActive() {
+		Dimension spacing = table.getIntercellSpacing();
+		if( spacing.width <= 0 && spacing.height <= 0 )
+			return false;
+
+		double scaleFactor = UIScale.getSystemScaleFactor( table.getGraphicsConfiguration() );
+		return scaleFactor != (int) scaleFactor;
 	}
 
 	static boolean isFileList( JTable table ) {
