@@ -10,6 +10,8 @@ on:
     paths:
       - 'flatlaf-natives/flatlaf-natives-linux/**'
       - '.github/workflows/natives-linux.yml'
+      - '.github/workflows/actions.lock'
+      - '.github/actions/checkout/**'
       - '.github/actions/cache-gradle/**'
       - '.github/actions/setup-java/**'
       - 'gradle/wrapper/gradle-wrapper.properties'
@@ -49,9 +51,7 @@ jobs:
       - name: install build tools, libxt-dev and libgtk-3-dev
         run: apt-get install --yes --no-install-recommends git ca-certificates build-essential libxt-dev libgtk-3-dev
 
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
+      - uses: $/.github/actions/checkout
 
       # in container, HOME is /github/home, but Java uses home directory of root user (/root) for 'user.home'
       # --> Gradle would use /root/.gradle, but actions/cache caches ~/.gradle (/github/home/.gradle)

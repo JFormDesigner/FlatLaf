@@ -10,6 +10,8 @@ on:
     paths:
       - 'flatlaf-natives/flatlaf-natives-macos/**'
       - '.github/workflows/natives-macos.yml'
+      - '.github/workflows/actions.lock'
+      - '.github/actions/checkout/**'
       - '.github/actions/cache-gradle/**'
       - '.github/actions/setup-java/**'
       - 'gradle/wrapper/gradle-wrapper.properties'
@@ -24,9 +26,7 @@ jobs:
     runs-on: macos-latest
 
     steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
+      - uses: $/.github/actions/checkout
 
       - name: Setup Java 17
         uses: $/.github/actions/setup-java

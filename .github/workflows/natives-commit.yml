@@ -36,7 +36,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
 
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/checkout
         with:
           # commit history is necessary to compare with commit of workflow run,
           # but file contents of old commits are not
@@ -47,6 +47,8 @@ jobs:
           # used for push; commits pushed with GITHUB_TOKEN do not trigger workflow CI
           # (requires fine-grained personal access token with permission "Contents: Read and write")
           token: ${{ secrets.NATIVES_COMMIT_TOKEN || github.token }}
+          # keep token in local git config for 'git push'
+          persist-credentials: true
 
       - name: Check workflow runs
         env:

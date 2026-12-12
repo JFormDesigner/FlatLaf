@@ -1,0 +1,33 @@
+# https://docs.github.com/en/actions/tutorials/create-actions/create-a-composite-action#creating-a-composite-action-within-the-same-repository
+
+name: 'Checkout'
+inputs:
+  # by default, the token is not stored in the local git config,
+  # so later steps (e.g. Gradle builds) can not use it
+  persist-credentials:
+    required: false
+    default: 'false'
+  token:
+    required: false
+    default: ${{ github.token }}
+  fetch-depth:
+    required: false
+    default: '1'
+  filter:
+    required: false
+    default: ''
+  sparse-checkout:
+    required: false
+    default: ''
+runs:
+  using: "composite"
+  steps:
+
+    - name: Checkout
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: ${{ inputs.persist-credentials }}
+        token: ${{ inputs.token }}
+        fetch-depth: ${{ inputs.fetch-depth }}
+        filter: ${{ inputs.filter }}
+        sparse-checkout: ${{ inputs.sparse-checkout }}
