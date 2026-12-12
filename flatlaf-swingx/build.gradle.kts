@@ -19,6 +19,7 @@ plugins {
 	`flatlaf-toolchain`
 	`flatlaf-module-info`
 	`flatlaf-publish`
+	id("biz.aQute.bnd.builder") version "7.5.0"
 }
 
 dependencies {
@@ -38,6 +39,16 @@ java {
 }
 
 tasks {
+	jar {
+		extensions.configure<aQute.bnd.gradle.BundleTaskExtension> {
+			bnd("""
+				Export-Package: com.formdev.flatlaf.swingx*
+				Require-Capability: osgi.extender;filter:="(osgi.extender=osgi.serviceloader.registrar)"
+				Provide-Capability: osgi.serviceloader;osgi.serviceloader=com.formdev.flatlaf.FlatDefaultsAddon
+			""".trimIndent())
+		}
+
+	}
 	test {
 		useJUnitPlatform()
 		testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
