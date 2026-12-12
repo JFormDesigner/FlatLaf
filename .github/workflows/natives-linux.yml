@@ -16,6 +16,9 @@ on:
       - '!**.md'
       - '!**/.settings/**'
 
+permissions:
+  contents: read
+
 jobs:
   Natives:
     strategy:
@@ -46,7 +49,9 @@ jobs:
       - name: install build tools, libxt-dev and libgtk-3-dev
         run: apt-get install --yes --no-install-recommends git ca-certificates build-essential libxt-dev libgtk-3-dev
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       # in container, HOME is /github/home, but Java uses home directory of root user (/root) for 'user.home'
       # --> Gradle would use /root/.gradle, but actions/cache caches ~/.gradle (/github/home/.gradle)
@@ -71,12 +76,12 @@ jobs:
 #       run: sudo apt-get install g++-aarch64-linux-gnu
 
       - name: Setup Java 17
-        uses: ./.github/actions/setup-java
+        uses: $/.github/actions/setup-java
         with:
           java-version: 17  # for JNI headers and libjawt.so (see flatlaf-jni-headers plugin)
 
       - name: Cache Gradle
-        uses: ./.github/actions/cache-gradle
+        uses: $/.github/actions/cache-gradle
 
       - name: Build with Gradle
         run: ./gradlew build-natives --no-daemon
@@ -94,7 +99,7 @@ jobs:
           fi
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: FlatLaf-natives-build-artifacts-${{ matrix.os }}
           path: |
