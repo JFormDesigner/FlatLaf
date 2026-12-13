@@ -47,6 +47,8 @@ private:
 	HBRUSH background;
 	bool isMovingOrSizing;
 	bool isMoving;
+	int callDepth; // number of active (recursive) WindowProc() invocations
+	bool deletePending; // delete instance when callDepth becomes zero
 
 	FlatWndProc();
 	static void initIDs( JNIEnv *env, jobject obj );

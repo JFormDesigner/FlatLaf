@@ -100,6 +100,8 @@ FlatWndProc::FlatWndProc() {
 	background = NULL;
 	isMovingOrSizing = false;
 	isMoving = false;
+	callDepth = 0;
+	deletePending = false;
 }
 
 HWND FlatWndProc::install( JNIEnv *env, jobject obj, jobject window ) {
@@ -233,7 +235,19 @@ LRESULT CALLBACK FlatWndProc::StaticWindowProc( HWND hwnd, UINT uMsg, WPARAM wPa
 	FlatWndProc* fwp = (FlatWndProc*) hwndMap->get( hwnd );
 	if( fwp == NULL )
 		return 0;
-	return fwp->WindowProc( hwnd, uMsg, wParam, lParam );
+
+	// WindowProc() may be invoked recursively (e.g. from a modal message loop
+	// in TrackPopupMenu(), or when the window sends a message to itself)
+	// and the instance may be "deleted" (uninstalled) in a nested invocation.
+	// So the instance is deleted after the outermost invocation returns.
+	fwp->callDepth++;
+	LRESULT lResult = fwp->WindowProc( hwnd, uMsg, wParam, lParam );
+	fwp->callDepth--;
+
+	if( fwp->callDepth == 0 && fwp->deletePending )
+		delete fwp;
+
+	return lResult;
 }
 
 /**
@@ -355,9 +369,11 @@ LRESULT FlatWndProc::WmUninstall( HWND hwnd ) {
 }
 
 /**
- * Restores the original window procedure and deletes this instance.
- * Must be invoked on the thread that owns the window (AWT-Windows thread).
- * Do not access any fields after invoking this method.
+ * Restores the original window procedure, releases resources and marks
+ * this instance for deletion. The instance is deleted in StaticWindowProc()
+ * after the outermost WindowProc() invocation returns, because outer
+ * (recursive) invocations may still use fields (e.g. defaultWndProc).
+ * Must be invoked from WindowProc() on the thread that owns the window (AWT-Windows thread).
  */
 void FlatWndProc::restoreAndDelete( HWND hwnd ) {
 	// restore original window procedure
@@ -368,12 +384,17 @@ void FlatWndProc::restoreAndDelete( HWND hwnd ) {
 	hwndMap->remove( hwnd );
 
 	// cleanup
+	// (set fields to NULL because outer WindowProc() invocations may still use them)
 	JNIEnv* env = getEnv();
-	if( env != NULL )
+	if( env != NULL && obj != NULL )
 		env->DeleteGlobalRef( obj );
+	obj = NULL;
 	if( background != NULL )
 		::DeleteObject( background );
-	delete this;
+	background = NULL;
+
+	// delete later in StaticWindowProc()
+	deletePending = true;
 }
 
 /**
@@ -532,8 +553,9 @@ bool FlatWndProc::hasAutohideTaskbar( UINT edge, RECT rcMonitor ) {
 }
 
 BOOL FlatWndProc::isFullscreen() {
+	// obj is NULL if already uninstalled (in a recursive WindowProc() invocation)
 	JNIEnv* env = getEnv();
-	if( env == NULL )
+	if( env == NULL || obj == NULL )
 		return FALSE;
 
 	jboolean result = env->CallBooleanMethod( obj, isFullscreenMID );
@@ -543,8 +565,9 @@ BOOL FlatWndProc::isFullscreen() {
 }
 
 int FlatWndProc::onNcHitTest( int x, int y, boolean isOnResizeBorder ) {
+	// obj is NULL if already uninstalled (in a recursive WindowProc() invocation)
 	JNIEnv* env = getEnv();
-	if( env == NULL )
+	if( env == NULL || obj == NULL )
 		return isOnResizeBorder ? HTTOP : HTCLIENT;
 
 	jint result = env->CallIntMethod( obj, onNcHitTestMID, (jint) x, (jint) y, (jboolean) isOnResizeBorder );
@@ -554,8 +577,9 @@ int FlatWndProc::onNcHitTest( int x, int y, boolean isOnResizeBorder ) {
 }
 
 void FlatWndProc::fireStateChangedLaterOnce() {
+	// obj is NULL if already uninstalled (in a recursive WindowProc() invocation)
 	JNIEnv* env = getEnv();
-	if( env == NULL )
+	if( env == NULL || obj == NULL )
 		return;
 
 	env->CallVoidMethod( obj, fireStateChangedLaterOnceMID );
