@@ -83,7 +83,12 @@ jmethodID FlatWndProc::fireStateChangedLaterOnceMID;
 
 HWNDMap* FlatWndProc::hwndMap;
 DWORD FlatWndProc::osBuildNumber = 0;
-UINT FlatWndProc::uninstallMsg = 0;
+
+// private messages used to access the FlatWndProc instance on the thread that owns the window
+// (WM_USER range is 0x0400 - 0x7FFF; using high values to avoid conflicts with AWT)
+#define WM_FLATLAF_UNINSTALL				(WM_USER + 0x7A01)
+#define WM_FLATLAF_UPDATE_FRAME				(WM_USER + 0x7A02)
+#define WM_FLATLAF_SET_WINDOW_BACKGROUND	(WM_USER + 0x7A03)
 
 #define java_awt_Frame_ICONIFIED			1
 #define java_awt_Frame_MAXIMIZED_BOTH		(4 | 2)
@@ -121,14 +126,6 @@ HWND FlatWndProc::install( JNIEnv *env, jobject obj, jobject window ) {
 	// (uses RtlGetVersion(), which also works if app manifest does not specify Windows 10+ compatibility)
 	if( osBuildNumber == 0 )
 		osBuildNumber = getOSBuildNumber();
-
-	// register message used to uninstall on the thread that owns the window
-	// (initialized lazily because static initializers are not invoked; see Runtime.cpp)
-	if( uninstallMsg == 0 ) {
-		uninstallMsg = ::RegisterWindowMessage( L"FlatLaf.FlatWndProc.uninstall" );
-		if( uninstallMsg == 0 )
-			return 0;
-	}
 
 	// get window handle
 	HWND hwnd = getWindowHandle( env, window );
@@ -169,7 +166,7 @@ void FlatWndProc::uninstall( JNIEnv *env, jobject obj, HWND hwnd ) {
 	// runs at the same time. So send a message to the window to restore the original
 	// window procedure and delete the instance on the thread that owns the window.
 	// SendMessage() waits until the message has been processed.
-	::SendMessage( hwnd, uninstallMsg, 0, 0 );
+	::SendMessage( hwnd, WM_FLATLAF_UNINSTALL, 0, 0 );
 
 	// show the OS window title bar
 	updateFrame( hwnd, 0 );
@@ -194,41 +191,22 @@ void FlatWndProc::initIDs( JNIEnv *env, jobject obj ) {
 }
 
 void FlatWndProc::updateFrame( HWND hwnd, int state ) {
-	// Following SetWindowPos() sends a WM_SIZE(SIZE_RESTORED) message to the window
-	// (although SWP_NOSIZE is set), which would prevent maximizing/minimizing
-	// when making the frame visible.
-	// AWT uses WM_SIZE wParam SIZE_RESTORED to update JFrame.extendedState and
-	// removes MAXIMIZED_BOTH and ICONIFIED. (see method AwtFrame::WmSize() in awt_Frame.cpp)
-	// To avoid this, change WM_SIZE wParam to SIZE_MAXIMIZED or SIZE_MINIMIZED if necessary.
-	FlatWndProc* fwp = (FlatWndProc*) hwndMap->get( hwnd );
-	if( fwp != NULL ) {
-		if( (state & java_awt_Frame_ICONIFIED) != 0 )
-			fwp->wmSizeWParam = SIZE_MINIMIZED;
-		else if( (state & java_awt_Frame_MAXIMIZED_BOTH) == java_awt_Frame_MAXIMIZED_BOTH )
-			fwp->wmSizeWParam = SIZE_MAXIMIZED;
-		else
-			fwp->wmSizeWParam = -1;
+	// if installed, update frame on the thread that owns the window
+	// because the FlatWndProc instance must be accessed only there (see uninstall())
+	if( hwndMap != NULL && hwndMap->get( hwnd ) != NULL ) {
+		::SendMessage( hwnd, WM_FLATLAF_UPDATE_FRAME, state, 0 );
+		return;
 	}
 
-	// this sends WM_NCCALCSIZE and removes/shows the window title bar
-	::SetWindowPos( hwnd, hwnd, 0, 0, 0, 0,
-		SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE );
-
-	if( fwp != NULL )
-		fwp->wmSizeWParam = -1;
+	// not installed (e.g. invoked from uninstall())
+	setWindowPosFrameChanged( hwnd );
 }
 
 void FlatWndProc::setWindowBackground( HWND hwnd, int r, int g, int b ) {
-	FlatWndProc* fwp = (FlatWndProc*) hwndMap->get( hwnd );
-	if( fwp == NULL )
-		return;
-
-	// delete old background brush
-	if( fwp->background != NULL )
-		::DeleteObject( fwp->background );
-
-	// create new background brush
-	fwp->background = ::CreateSolidBrush( RGB( r, g, b ) );
+	// set background on the thread that owns the window
+	// because the FlatWndProc instance must be accessed only there (see uninstall())
+	if( hwndMap != NULL && hwndMap->get( hwnd ) != NULL )
+		::SendMessage( hwnd, WM_FLATLAF_SET_WINDOW_BACKGROUND, RGB( r, g, b ), 0 );
 }
 
 LRESULT CALLBACK FlatWndProc::StaticWindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {
@@ -254,9 +232,6 @@ LRESULT CALLBACK FlatWndProc::StaticWindowProc( HWND hwnd, UINT uMsg, WPARAM wPa
  * NOTE: This method is invoked on the AWT-Windows thread (not the AWT-EventQueue thread).
  */
 LRESULT CALLBACK FlatWndProc::WindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {
-	if( uMsg == uninstallMsg )
-		return WmUninstall( hwnd );
-
 	switch( uMsg ) {
 		case WM_NCCALCSIZE:
 			return WmNcCalcSize( hwnd, uMsg, wParam, lParam );
@@ -341,6 +316,15 @@ LRESULT CALLBACK FlatWndProc::WindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, L
 
 		case WM_DESTROY:
 			return WmDestroy( hwnd, uMsg, wParam, lParam );
+
+		case WM_FLATLAF_UNINSTALL:
+			return WmFlatLafUninstall( hwnd );
+
+		case WM_FLATLAF_UPDATE_FRAME:
+			return WmFlatLafUpdateFrame( hwnd, (int) wParam );
+
+		case WM_FLATLAF_SET_WINDOW_BACKGROUND:
+			return WmFlatLafSetWindowBackground( (COLORREF) wParam );
 	}
 
 	return ::CallWindowProc( defaultWndProc, hwnd, uMsg, wParam, lParam );
@@ -361,9 +345,9 @@ LRESULT FlatWndProc::WmDestroy( HWND hwnd, int uMsg, WPARAM wParam, LPARAM lPara
 }
 
 /**
- * Handle uninstallMsg sent from uninstall()
+ * Handle WM_FLATLAF_UNINSTALL sent from uninstall()
  */
-LRESULT FlatWndProc::WmUninstall( HWND hwnd ) {
+LRESULT FlatWndProc::WmFlatLafUninstall( HWND hwnd ) {
 	restoreAndDelete( hwnd );
 	return 0;
 }
@@ -395,6 +379,52 @@ void FlatWndProc::restoreAndDelete( HWND hwnd ) {
 
 	// delete later in StaticWindowProc()
 	deletePending = true;
+}
+
+/**
+ * Handle WM_FLATLAF_UPDATE_FRAME sent from updateFrame()
+ */
+LRESULT FlatWndProc::WmFlatLafUpdateFrame( HWND hwnd, int state ) {
+	// Following SetWindowPos() sends a WM_SIZE(SIZE_RESTORED) message to the window
+	// (although SWP_NOSIZE is set), which would prevent maximizing/minimizing
+	// when making the frame visible.
+	// AWT uses WM_SIZE wParam SIZE_RESTORED to update JFrame.extendedState and
+	// removes MAXIMIZED_BOTH and ICONIFIED. (see method AwtFrame::WmSize() in awt_Frame.cpp)
+	// To avoid this, change WM_SIZE wParam to SIZE_MAXIMIZED or SIZE_MINIMIZED if necessary.
+	if( (state & java_awt_Frame_ICONIFIED) != 0 )
+		wmSizeWParam = SIZE_MINIMIZED;
+	else if( (state & java_awt_Frame_MAXIMIZED_BOTH) == java_awt_Frame_MAXIMIZED_BOTH )
+		wmSizeWParam = SIZE_MAXIMIZED;
+	else
+		wmSizeWParam = -1;
+
+	setWindowPosFrameChanged( hwnd );
+
+	wmSizeWParam = -1;
+	return 0;
+}
+
+void FlatWndProc::setWindowPosFrameChanged( HWND hwnd ) {
+	// this sends WM_NCCALCSIZE and removes/shows the window title bar
+	::SetWindowPos( hwnd, hwnd, 0, 0, 0, 0,
+		SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE );
+}
+
+/**
+ * Handle WM_FLATLAF_SET_WINDOW_BACKGROUND sent from setWindowBackground()
+ */
+LRESULT FlatWndProc::WmFlatLafSetWindowBackground( COLORREF color ) {
+	// do nothing if already uninstalled (in a recursive WindowProc() invocation)
+	if( deletePending )
+		return 0;
+
+	// delete old background brush
+	if( background != NULL )
+		::DeleteObject( background );
+
+	// create new background brush
+	background = ::CreateSolidBrush( color );
+	return 0;
 }
 
 /**

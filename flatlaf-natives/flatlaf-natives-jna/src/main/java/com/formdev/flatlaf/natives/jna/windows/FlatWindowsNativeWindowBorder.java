@@ -113,9 +113,6 @@ public class FlatWindowsNativeWindowBorder
 
 	private static FlatWindowsNativeWindowBorder instance;
 
-	// message used to uninstall window procedure on the thread that owns the window
-	private static int uninstallMsg;
-
 	public static FlatNativeWindowBorder.Provider getInstance() {
 		if( instance == null )
 			instance = new FlatWindowsNativeWindowBorder();
@@ -319,6 +316,13 @@ public class FlatWindowsNativeWindowBorder
 
 			WM_DWMCOLORIZATIONCOLORCHANGED = 0x0320;
 
+		// private messages used to access the WndProc instance on the thread that owns the window
+		// (WM_USER range is 0x0400 - 0x7FFF; using high values to avoid conflicts with AWT)
+		private static final int
+			WM_FLATLAF_UNINSTALL = WM_USER + 0x7A01,
+			WM_FLATLAF_UPDATE_FRAME = WM_USER + 0x7A02,
+			WM_FLATLAF_SET_WINDOW_BACKGROUND = WM_USER + 0x7A03;
+
 		// WM_SIZE wParam
 		private static final int
 			SIZE_MINIMIZED = 1,
@@ -376,10 +380,6 @@ public class FlatWindowsNativeWindowBorder
 			// get window handle
 			hwnd = new HWND( Native.getComponentPointer( window ) );
 
-			// register message used to uninstall on the thread that owns the window
-			if( uninstallMsg == 0 )
-				uninstallMsg = User32.INSTANCE.RegisterWindowMessage( "FlatLaf.FlatWndProc.uninstall" );
-
 			// replace window procedure
 			if( SystemInfo.isX86_64 )
 				defaultWndProc = User32Ex.INSTANCE.SetWindowLongPtr( hwnd, GWLP_WNDPROC, this );
@@ -407,50 +407,22 @@ public class FlatWindowsNativeWindowBorder
 			// So send a message to the window to restore the original window procedure
 			// and clean up on the thread that owns the window.
 			// SendMessage() waits until the message has been processed.
-			User32.INSTANCE.SendMessage( hwnd, uninstallMsg, new WPARAM(), new LPARAM() );
+			User32.INSTANCE.SendMessage( hwnd, WM_FLATLAF_UNINSTALL, new WPARAM(), new LPARAM() );
 
 			// show the OS window title bar
 			updateFrame( 0 );
 		}
 
-		/**
-		 * Restores the original window procedure and cleans up.
-		 * Must be invoked on the thread that owns the window (AWT-Windows thread).
-		 */
-		private void restoreAndCleanup( HWND hwnd ) {
-			// restore original window procedure
-			if( SystemInfo.isX86_64 )
-				User32Ex.INSTANCE.SetWindowLongPtr( hwnd, GWLP_WNDPROC, defaultWndProc );
-			else
-				User32Ex.INSTANCE.SetWindowLong( hwnd, GWLP_WNDPROC, defaultWndProc );
-
-			// cleanup
-			if( background != null ) {
-				GDI32.INSTANCE.DeleteObject( background );
-				background = null;
-			}
-			window = null;
-		}
-
 		private void updateFrame( int state ) {
-			// Following SetWindowPos() sends a WM_SIZE(SIZE_RESTORED) message to the window
-			// (although SWP_NOSIZE is set), which would prevent maximizing/minimizing
-			// when making the frame visible.
-			// AWT uses WM_SIZE wParam SIZE_RESTORED to update JFrame.extendedState and
-			// removes MAXIMIZED_BOTH and ICONIFIED. (see method AwtFrame::WmSize() in awt_Frame.cpp)
-			// To avoid this, change WM_SIZE wParam to SIZE_MAXIMIZED or SIZE_MINIMIZED if necessary.
-			if( (state & JFrame.ICONIFIED) != 0 )
-				wmSizeWParam = SIZE_MINIMIZED;
-			else if( (state & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH )
-				wmSizeWParam = SIZE_MAXIMIZED;
-			else
-				wmSizeWParam = -1;
+			// if installed, update frame on the thread that owns the window
+			// because fields must be accessed only there (see uninstall())
+			if( window != null ) {
+				User32.INSTANCE.SendMessage( hwnd, WM_FLATLAF_UPDATE_FRAME, new WPARAM( state ), new LPARAM() );
+				return;
+			}
 
-			// this sends WM_NCCALCSIZE and removes/shows the window title bar
-			User32.INSTANCE.SetWindowPos( hwnd, hwnd, 0, 0, 0, 0,
-				SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE );
-
-			wmSizeWParam = -1;
+			// not installed (e.g. invoked from uninstall())
+			setWindowPosFrameChanged( hwnd );
 		}
 
 		@Override
@@ -459,18 +431,20 @@ public class FlatWindowsNativeWindowBorder
 		}
 
 		private void updateWindowBackground() {
+			Window window = this.window;
+			if( window == null )
+				return; // already uninstalled
+
 			Color bg = window.getBackground();
 			if( bg != null )
 				setWindowBackground( bg.getRed(), bg.getGreen(), bg.getBlue() );
 		}
 
 		private void setWindowBackground( int r, int g, int b ) {
-			// delete old background brush
-			if( background != null )
-				GDI32.INSTANCE.DeleteObject( background );
-
-			// create new background brush
-			background = GDI32Ex.INSTANCE.CreateSolidBrush( RGB( r, g, b ) );
+			// set background on the thread that owns the window
+			// because fields must be accessed only there (see uninstall())
+			User32.INSTANCE.SendMessage( hwnd, WM_FLATLAF_SET_WINDOW_BACKGROUND,
+				new WPARAM( RGB( r, g, b ).longValue() ), new LPARAM() );
 		}
 
 		/**
@@ -478,9 +452,6 @@ public class FlatWindowsNativeWindowBorder
 		 */
 		@Override
 		public LRESULT callback( HWND hwnd, int uMsg, WPARAM wParam, LPARAM lParam ) {
-			if( uMsg == uninstallMsg )
-				return WmUninstall( hwnd );
-
 			long wparam = wParam.longValue();
 			switch( uMsg ) {
 				case WM_NCCALCSIZE:
@@ -565,6 +536,15 @@ public class FlatWindowsNativeWindowBorder
 
 				case WM_DESTROY:
 					return WmDestroy( hwnd, uMsg, wParam, lParam );
+
+				case WM_FLATLAF_UNINSTALL:
+					return WmFlatLafUninstall( hwnd );
+
+				case WM_FLATLAF_UPDATE_FRAME:
+					return WmFlatLafUpdateFrame( hwnd, wParam.intValue() );
+
+				case WM_FLATLAF_SET_WINDOW_BACKGROUND:
+					return WmFlatLafSetWindowBackground( wParam.intValue() );
 			}
 
 			return User32Ex.INSTANCE.CallWindowProc( defaultWndProc, hwnd, uMsg, wParam, lParam );
@@ -586,10 +566,75 @@ public class FlatWindowsNativeWindowBorder
 		}
 
 		/**
-		 * Handle uninstallMsg sent from uninstall()
+		 * Handle WM_FLATLAF_UNINSTALL sent from uninstall()
 		 */
-		private LRESULT WmUninstall( HWND hwnd ) {
+		private LRESULT WmFlatLafUninstall( HWND hwnd ) {
 			restoreAndCleanup( hwnd );
+			return new LRESULT( 0 );
+		}
+
+		/**
+		 * Restores the original window procedure and cleans up.
+		 * Must be invoked on the thread that owns the window (AWT-Windows thread).
+		 */
+		private void restoreAndCleanup( HWND hwnd ) {
+			// restore original window procedure
+			if( SystemInfo.isX86_64 )
+				User32Ex.INSTANCE.SetWindowLongPtr( hwnd, GWLP_WNDPROC, defaultWndProc );
+			else
+				User32Ex.INSTANCE.SetWindowLong( hwnd, GWLP_WNDPROC, defaultWndProc );
+
+			// cleanup
+			if( background != null ) {
+				GDI32.INSTANCE.DeleteObject( background );
+				background = null;
+			}
+			window = null;
+		}
+
+		/**
+		 * Handle WM_FLATLAF_UPDATE_FRAME sent from updateFrame()
+		 */
+		private LRESULT WmFlatLafUpdateFrame( HWND hwnd, int state ) {
+			// Following SetWindowPos() sends a WM_SIZE(SIZE_RESTORED) message to the window
+			// (although SWP_NOSIZE is set), which would prevent maximizing/minimizing
+			// when making the frame visible.
+			// AWT uses WM_SIZE wParam SIZE_RESTORED to update JFrame.extendedState and
+			// removes MAXIMIZED_BOTH and ICONIFIED. (see method AwtFrame::WmSize() in awt_Frame.cpp)
+			// To avoid this, change WM_SIZE wParam to SIZE_MAXIMIZED or SIZE_MINIMIZED if necessary.
+			if( (state & JFrame.ICONIFIED) != 0 )
+				wmSizeWParam = SIZE_MINIMIZED;
+			else if( (state & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH )
+				wmSizeWParam = SIZE_MAXIMIZED;
+			else
+				wmSizeWParam = -1;
+
+			setWindowPosFrameChanged( hwnd );
+
+			wmSizeWParam = -1;
+			return new LRESULT( 0 );
+		}
+
+		private void setWindowPosFrameChanged( HWND hwnd ) {
+			// this sends WM_NCCALCSIZE and removes/shows the window title bar
+			User32.INSTANCE.SetWindowPos( hwnd, hwnd, 0, 0, 0, 0,
+				SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE );
+		}
+
+		/**
+		 * Handle WM_FLATLAF_SET_WINDOW_BACKGROUND sent from setWindowBackground()
+		 */
+		private LRESULT WmFlatLafSetWindowBackground( int color ) {
+			// do nothing if already uninstalled (in a recursive callback() invocation)
+			if( window == null )
+				return new LRESULT( 0 );
+
+			// delete old background brush
+			if( background != null )
+				GDI32.INSTANCE.DeleteObject( background );
+
+			// create new background brush
+			background = GDI32Ex.INSTANCE.CreateSolidBrush( new DWORD( color & 0xffffffffL ) );
 			return new LRESULT( 0 );
 		}
 

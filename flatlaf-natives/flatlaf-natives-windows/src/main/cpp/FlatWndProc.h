@@ -36,7 +36,6 @@ private:
 
 	static HWNDMap* hwndMap;
 	static DWORD osBuildNumber;
-	static UINT uninstallMsg;
 
 	JavaVM* jvm;
 	JNIEnv* env; // attached to AWT-Windows/Win32 thread
@@ -56,8 +55,11 @@ private:
 	static LRESULT CALLBACK StaticWindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam );
 	LRESULT CALLBACK WindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam );
 	LRESULT WmDestroy( HWND hwnd, int uMsg, WPARAM wParam, LPARAM lParam );
-	LRESULT WmUninstall( HWND hwnd );
+	LRESULT WmFlatLafUninstall( HWND hwnd );
 	void restoreAndDelete( HWND hwnd );
+	LRESULT WmFlatLafUpdateFrame( HWND hwnd, int state );
+	static void setWindowPosFrameChanged( HWND hwnd );
+	LRESULT WmFlatLafSetWindowBackground( COLORREF color );
 	LRESULT WmEraseBkgnd( HWND hwnd, int uMsg, WPARAM wParam, LPARAM lParam );
 	LRESULT WmNcCalcSize( HWND hwnd, int uMsg, WPARAM wParam, LPARAM lParam );
 	LRESULT WmNcHitTest( HWND hwnd, int uMsg, WPARAM wParam, LPARAM lParam );
