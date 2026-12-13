@@ -59,6 +59,7 @@ import com.sun.jna.platform.win32.WinDef.HMENU;
 import com.sun.jna.platform.win32.WinDef.HWND;
 import com.sun.jna.platform.win32.WinDef.LPARAM;
 import com.sun.jna.platform.win32.WinDef.LRESULT;
+import com.sun.jna.platform.win32.WinDef.POINT;
 import com.sun.jna.platform.win32.WinDef.RECT;
 import com.sun.jna.platform.win32.WinDef.UINT_PTR;
 import com.sun.jna.platform.win32.WinDef.WPARAM;
@@ -903,11 +904,14 @@ public class FlatWindowsNativeWindowBorder
 		}
 
 		private void sendMessageToClientArea( HWND hwnd, int uMsg, LPARAM lParam ) {
-			// get mouse x/y in window coordinates
-			LRESULT xy = screen2windowCoordinates( hwnd, lParam );
+			// convert mouse x/y from screen to client coordinates
+			// (client area mouse messages expect client coordinates, which differ from
+			// window coordinates by the size of the left/top non-client area)
+			POINT pt = new POINT( GET_X_LPARAM( lParam ), GET_Y_LPARAM( lParam ) );
+			User32Ex.INSTANCE.ScreenToClient( hwnd, pt );
 
 			// send message
-			User32.INSTANCE.SendMessage( hwnd, uMsg, new WPARAM(), new LPARAM( xy.longValue() ) );
+			User32.INSTANCE.SendMessage( hwnd, uMsg, new WPARAM(), MAKELPARAM( pt.x, pt.y ) );
 		}
 
 		/**
@@ -964,6 +968,8 @@ public class FlatWindowsNativeWindowBorder
 		LRESULT CallWindowProc( LONG_PTR lpPrevWndFunc, HWND hWnd, int uMsg, WPARAM wParam, LPARAM lParam );
 
 		int FillRect( HDC hDC, RECT lprc, HBRUSH hbr );
+
+		boolean ScreenToClient( HWND hWnd, POINT lpPoint );
 
 		int GetDpiForWindow( HWND hwnd );
 		int GetSystemMetricsForDpi( int nIndex, int dpi );

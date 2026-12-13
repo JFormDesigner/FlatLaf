@@ -24,6 +24,7 @@
 #include <jawt.h>
 #include <jawt_md.h>
 #include "FlatWndProc.h"
+#include "JNIUtils.h"
 #include "com_formdev_flatlaf_ui_FlatWindowsNativeWindowBorder_WndProc.h"
 
 /**
@@ -32,6 +33,9 @@
 
 // declare exported methods
 HWND getWindowHandle( JNIEnv* env, jobject window );
+
+// declare external methods
+extern DWORD getOSBuildNumber();
 
 //---- JNI methods ------------------------------------------------------------
 
@@ -112,12 +116,9 @@ HWND FlatWndProc::install( JNIEnv *env, jobject obj, jobject window ) {
 	}
 
 	// get OS build number
-	if( osBuildNumber == 0 ) {
-		OSVERSIONINFO info;
-		info.dwOSVersionInfoSize = sizeof( info );
-		if( ::GetVersionEx( &info ) )
-			osBuildNumber = info.dwBuildNumber;
-	}
+	// (uses RtlGetVersion(), which also works if app manifest does not specify Windows 10+ compatibility)
+	if( osBuildNumber == 0 )
+		osBuildNumber = getOSBuildNumber();
 
 	// register message used to uninstall on the thread that owns the window
 	// (initialized lazily because static initializers are not invoked; see Runtime.cpp)
@@ -535,7 +536,10 @@ BOOL FlatWndProc::isFullscreen() {
 	if( env == NULL )
 		return FALSE;
 
-	return env->CallBooleanMethod( obj, isFullscreenMID );
+	jboolean result = env->CallBooleanMethod( obj, isFullscreenMID );
+	if( clearException( env ) )
+		return FALSE;
+	return result;
 }
 
 int FlatWndProc::onNcHitTest( int x, int y, boolean isOnResizeBorder ) {
@@ -543,7 +547,10 @@ int FlatWndProc::onNcHitTest( int x, int y, boolean isOnResizeBorder ) {
 	if( env == NULL )
 		return isOnResizeBorder ? HTTOP : HTCLIENT;
 
-	return env->CallIntMethod( obj, onNcHitTestMID, (jint) x, (jint) y, (jboolean) isOnResizeBorder );
+	jint result = env->CallIntMethod( obj, onNcHitTestMID, (jint) x, (jint) y, (jboolean) isOnResizeBorder );
+	if( clearException( env ) )
+		return isOnResizeBorder ? HTTOP : HTCLIENT;
+	return result;
 }
 
 void FlatWndProc::fireStateChangedLaterOnce() {
@@ -552,6 +559,22 @@ void FlatWndProc::fireStateChangedLaterOnce() {
 		return;
 
 	env->CallVoidMethod( obj, fireStateChangedLaterOnceMID );
+	clearException( env );
+}
+
+/**
+ * Prints and clears a pending Java exception thrown by a Java method invoked
+ * from the window procedure. Otherwise the exception would stay pending on
+ * the AWT-Windows thread and subsequent JNI calls by AWT would be undefined.
+ * Returns true if there was a pending exception.
+ */
+bool FlatWndProc::clearException( JNIEnv* env ) {
+	if( !env->ExceptionCheck() )
+		return false;
+
+	env->ExceptionDescribe();
+	env->ExceptionClear();
+	return true;
 }
 
 // similar to JNU_GetEnv() in jni_util.c
@@ -564,11 +587,14 @@ JNIEnv* FlatWndProc::getEnv() {
 }
 
 void FlatWndProc::sendMessageToClientArea( HWND hwnd, int uMsg, LPARAM lParam ) {
-	// get mouse x/y in window coordinates
-	LRESULT xy = screen2windowCoordinates( hwnd, lParam );
+	// convert mouse x/y from screen to client coordinates
+	// (client area mouse messages expect client coordinates, which differ from
+	// window coordinates by the size of the left/top non-client area)
+	POINT pt = { GET_X_LPARAM( lParam ), GET_Y_LPARAM( lParam ) };
+	::ScreenToClient( hwnd, &pt );
 
 	// send message
-	::SendMessage( hwnd, uMsg, 0, xy );
+	::SendMessage( hwnd, uMsg, 0, MAKELPARAM( pt.x, pt.y ) );
 }
 
 /**
@@ -651,18 +677,14 @@ HWND getWindowHandle( JNIEnv* env, jobject window ) {
 			jmethodID mid2 = env->GetMethodID( env->GetObjectClass( javaHome ), "concat", "(Ljava/lang/String;)Ljava/lang/String;" );
 			jstring jawtPath = (mid2 != NULL) ? (jstring) env->CallObjectMethod( javaHome, mid2, env->NewStringUTF( "\\bin\\jawt.dll" ) ) : NULL;
 			if( jawtPath != NULL ) {
-				// convert Java UTF-8 string to Windows wide chars
-				const char* sjawtPath = env->GetStringUTFChars( jawtPath, NULL );
-				int wstr_len = MultiByteToWideChar( CP_UTF8, 0, sjawtPath, -1, NULL, 0 );
-				if( wstr_len > 0 ) {
-					wchar_t* wstr = new wchar_t[wstr_len];
-					if( MultiByteToWideChar( CP_UTF8, 0, sjawtPath, -1, wstr, wstr_len ) == wstr_len ) {
-						// load jawt.dll from Java home
-						jawtModule = LoadLibraryExW( wstr, NULL, LOAD_WITH_ALTERED_SEARCH_PATH );
-					}
-					delete[] wstr;
+				// get Java string as UTF-16 (same as Windows wide chars)
+				// (do not use GetStringUTFChars() because it returns "modified UTF-8",
+				// which MultiByteToWideChar() does not decode correctly for supplementary characters)
+				AutoReleaseString wjawtPath( env, jawtPath );
+				if( wjawtPath != NULL ) {
+					// load jawt.dll from Java home
+					jawtModule = LoadLibraryExW( wjawtPath, NULL, LOAD_WITH_ALTERED_SEARCH_PATH );
 				}
-				env->ReleaseStringUTFChars( jawtPath, sjawtPath );
 			}
 		}
 

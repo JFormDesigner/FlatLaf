@@ -104,7 +104,9 @@ class DialogEventHandler : public IFileDialogEvents {
 	JNIEnv* env;
 	jboolean open;
 	jobject callback;
-	LONG refCount = 1;
+	// starts at zero because the instance is passed to AutoReleasePtr,
+	// which invokes AddRef() and later Release()
+	LONG refCount = 0;
 
 public:
 	DialogEventHandler( JNIEnv* _env, jboolean _open, jobject _callback ) {
@@ -293,8 +295,10 @@ JNIEXPORT jobjectArray JNICALL Java_com_formdev_flatlaf_ui_FlatNativeWindowsLibr
 	dialog->Unadvise( dwCookie );
 
 	// return selected filter
+	// (do not fail if this does not work, otherwise selected files would be lost)
 	UINT selectedFileTypeIndex = 0;
-	CHECK_HRESULT( dialog->GetFileTypeIndex( &selectedFileTypeIndex ) );
+	if( dialog->GetFileTypeIndex( &selectedFileTypeIndex ) != S_OK )
+		selectedFileTypeIndex = 0;
 	jint jselectedFileTypeIndex = selectedFileTypeIndex - 1;
 	env->SetIntArrayRegion( retFileTypeIndex, 0, 1, &jselectedFileTypeIndex );
 

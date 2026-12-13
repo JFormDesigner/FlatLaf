@@ -29,6 +29,9 @@
 // declare external methods
 extern HWND getWindowHandle( JNIEnv* env, jobject window );
 
+// declare exported methods
+DWORD getOSBuildNumber();
+
 //---- Utility ----------------------------------------------------------------
 
 typedef LONG (WINAPI *RtlGetVersion_Type)( OSVERSIONINFO* );
@@ -37,6 +40,13 @@ extern "C"
 JNIEXPORT jlong JNICALL Java_com_formdev_flatlaf_ui_FlatNativeWindowsLibrary_getOSBuildNumberImpl
 	( JNIEnv* env, jclass cls )
 {
+	return getOSBuildNumber();
+}
+
+/**
+ * Returns the Windows build number (e.g. 22631), or 0 if it could not be determined.
+ */
+DWORD getOSBuildNumber() {
 	OSVERSIONINFO info;
 	info.dwOSVersionInfoSize = sizeof( info );
 	info.dwBuildNumber = 0;

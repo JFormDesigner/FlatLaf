@@ -66,6 +66,7 @@ private:
 	BOOL isFullscreen();
 	int onNcHitTest( int x, int y, boolean isOnResizeBorder );
 	void fireStateChangedLaterOnce();
+	static bool clearException( JNIEnv* env );
 	JNIEnv* getEnv();
 
 	void sendMessageToClientArea( HWND hwnd, int uMsg, LPARAM lParam );

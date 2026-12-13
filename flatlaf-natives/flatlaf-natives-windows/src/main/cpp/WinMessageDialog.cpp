@@ -71,8 +71,10 @@ JNIEXPORT jint JNICALL Java_com_formdev_flatlaf_ui_FlatNativeWindowsLibrary_show
 	AutoReleaseStringArray cbuttons( env, buttons );
 
 	// get title from parent window if necessary
+	// (initialize buffer because GetWindowText() may not touch it on failure, e.g. if owner is NULL)
 	WCHAR parentTitle[100];
-	if( ctitle == NULL )
+	parentTitle[0] = 0;
+	if( ctitle == NULL && owner != NULL )
 		::GetWindowText( owner, parentTitle, 100 );
 
 	byte* templ = createInMemoryTemplate( owner, messageType, (ctitle != NULL) ? ctitle : parentTitle,
@@ -81,7 +83,7 @@ JNIEXPORT jint JNICALL Java_com_formdev_flatlaf_ui_FlatNativeWindowsLibrary_show
 		return -1;
 
 	LRESULT ret = ::DialogBoxIndirect( _instance, (LPDLGTEMPLATE) templ, owner, messageDialogProc );
-	delete templ;
+	delete[] templ;
 	return (ret >= ID_BUTTON1) ? ret - ID_BUTTON1 : -1;
 }
 
