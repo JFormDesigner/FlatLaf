@@ -11,6 +11,8 @@ FlatLaf Change Log
 - Table: Fixed selection-colored lines remaining below previously selected
   rows, when grid lines are shown and intercell spacing is used, on Windows
   with scale factors 125%, 150%, 175%, etc. (regression in 3.8; issue #1176)
+- TabbedPane: Improved rendering of rotated tab titles on Windows if LCD text
+  antialiasing is used. (PR #1120)
 - TabbedPane: Fixed endless repainting (and CPU load) if a disabled tab has an
   HTML title. (regression in 3.8 in fix for issue #1143)
 - macOS native library:

@@ -1312,8 +1312,11 @@ debug*/
 				Rectangle textRect2 = (oldTransform != null)
 					? new Rectangle( textRect.x, textRect.y, textRect.height, textRect.width )
 					: textRect;
+				Graphics rg = (oldTransform != null)
+					? FlatUIUtils.createRotatedTextGraphics( tabPane, g )
+					: g;
 
-				view.paint( g, textRect2 );
+				view.paint( rg, textRect2 );
 
 				if( oldTransform != null )
 					((Graphics2D)g).setTransform( oldTransform );
@@ -1322,11 +1325,14 @@ debug*/
 
 			// rotate text if necessary
 			AffineTransform oldTransform = rotateGraphics( g, tabPlacement, textRect );
+			Graphics rg = (oldTransform != null)
+				? FlatUIUtils.createRotatedTextGraphics( tabPane, g )
+				: g;
 
 			// plain text
 			int mnemIndex = FlatLaf.isShowMnemonics() ? tabPane.getDisplayedMnemonicIndexAt( tabIndex ) : -1;
 			g.setColor( getTabForeground( tabPlacement, tabIndex, isSelected ) );
-			FlatUIUtils.drawStringUnderlineCharAt( tabPane, g, title, mnemIndex,
+			FlatUIUtils.drawStringUnderlineCharAt( tabPane, rg, title, mnemIndex,
 				textRect.x, textRect.y + metrics.getAscent() );
 
 			if( oldTransform != null )
