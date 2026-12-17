@@ -82,6 +82,12 @@ public class FlatJideLabelUI
 	}
 
 	@Override
+	public void paintVertically( Graphics g, JComponent c, boolean clockwise ) {
+		// improve rendering of rotated text
+		super.paintVertically( FlatUIUtils.createRotatedTextGraphics( c, g ), c, clockwise );
+	}
+
+	@Override
 	protected void paintEnabledText( JLabel l, Graphics g, String s, int textX, int textY ) {
 		int mnemIndex = FlatLaf.isShowMnemonics() ? l.getDisplayedMnemonicIndex() : -1;
 		g.setColor( l.getForeground() );

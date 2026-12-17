@@ -16,15 +16,20 @@
 
 package com.formdev.flatlaf.jideoss.ui;
 
+import java.awt.Graphics;
+import java.awt.Rectangle;
 import java.beans.PropertyChangeEvent;
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
+import javax.swing.SwingConstants;
 import javax.swing.plaf.ComponentUI;
 import javax.swing.plaf.basic.BasicButtonListener;
 import com.formdev.flatlaf.ui.FlatHTML;
+import com.formdev.flatlaf.ui.FlatUIUtils;
 import com.jidesoft.plaf.LookAndFeelFactory;
 import com.jidesoft.plaf.basic.BasicJideButtonListener;
 import com.jidesoft.plaf.basic.BasicJideButtonUI;
+import com.jidesoft.swing.JideSwingUtilities;
 
 /**
  * Provides the Flat LaF UI delegate for {@link com.jidesoft.swing.JideButton}.
@@ -46,6 +51,15 @@ public class FlatJideButtonUI
 	@Override
 	protected BasicButtonListener createButtonListener( AbstractButton b ) {
 		return new FlatJideButtonListener( b );
+	}
+
+	@Override
+	protected void paintText( Graphics g, JComponent c, Rectangle textRect, String text ) {
+		// improve rendering of rotated text
+		if( JideSwingUtilities.getOrientationOf( c ) == SwingConstants.VERTICAL )
+			g = FlatUIUtils.createRotatedTextGraphics( c, g );
+
+		super.paintText( g, c, textRect, text );
 	}
 
 	//---- class FlatJideButtonListener ---------------------------------------

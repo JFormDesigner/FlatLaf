@@ -100,6 +100,15 @@ public class FlatJideSplitButtonUI
 	}
 
 	@Override
+	public void paint( Graphics g, JComponent c ) {
+		// improve rendering of rotated text
+		if( JideSwingUtilities.getOrientationOf( c ) == SwingConstants.VERTICAL )
+			g = FlatUIUtils.createRotatedTextGraphics( c, g );
+
+		super.paint( g, c );
+	}
+
+	@Override
 	protected void paintText( Graphics g, JMenuItem menuItem, Rectangle textRect, String text ) {
 		ButtonModel model = menuItem.getModel();
 		if( !model.isEnabled() ||

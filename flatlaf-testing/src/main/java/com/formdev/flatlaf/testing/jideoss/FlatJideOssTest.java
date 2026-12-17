@@ -102,6 +102,17 @@ public class FlatJideOssTest
 		revalidate();
 	}
 
+	private void clockwiseChanged() {
+		boolean clockwise = clockwiseCheckBox.isSelected();
+
+		FlatTestFrame.updateComponentsRecur( this, (c, type) -> {
+			if( c instanceof JideLabel )
+				((JideLabel)c).setClockwise( clockwise );
+		} );
+
+		revalidate();
+	}
+
 	private void iconChanged() {
 		Icon icon = iconCheckBox.isSelected()
 			? new ScaledImageIcon( new ImageIcon(getClass().getResource(
@@ -118,6 +129,35 @@ public class FlatJideOssTest
 		} );
 
 		revalidate();
+	}
+
+	private void htmlChanged() {
+		boolean html = htmlCheckBox.isSelected();
+
+		FlatTestFrame.updateComponentsRecur( this, (c, type) -> {
+			if( c instanceof JideButton )
+				((JideButton)c).setText( htmlText( ((JideButton)c).getText(), html ) );
+			else if( c instanceof JideSplitButton )
+				((JideSplitButton)c).setText( htmlText( ((JideSplitButton)c).getText(), html ) );
+			else if( c instanceof JideLabel )
+				((JideLabel)c).setText( htmlText( ((JideLabel)c).getText(), html ) );
+		} );
+
+		revalidate();
+	}
+
+	private String htmlText( String text, boolean html ) {
+		String prefix = "<html>";
+		String suffix = " <i>italic</i></html>";
+		if( html ) {
+			return !text.startsWith( prefix )
+				? prefix + text + suffix
+				: text;
+		} else {
+			return text.startsWith( prefix )
+				? text.substring( prefix.length(), text.length() - suffix.length() )
+				: text;
+		}
 	}
 
 	private void alwaysDropdownChanged() {
@@ -156,6 +196,7 @@ public class FlatJideOssTest
 		JideButton jideButton9 = new JideButton();
 		JButton button1 = new JButton();
 		verticalCheckBox = new JCheckBox();
+		clockwiseCheckBox = new JCheckBox();
 		JLabel label1 = new JLabel();
 		JideButton jideButton5 = new JideButton();
 		JideButton jideButton6 = new JideButton();
@@ -164,6 +205,7 @@ public class FlatJideOssTest
 		JToolBar toolBar2 = new JToolBar();
 		JideButton jideButton10 = new JideButton();
 		iconCheckBox = new JCheckBox();
+		htmlCheckBox = new JCheckBox();
 		JLabel jideToggleButtonLabel = new JLabel();
 		JideToggleButton jideToggleButton1 = new JideToggleButton();
 		JideToggleButton jideToggleButton2 = new JideToggleButton();
@@ -302,6 +344,12 @@ public class FlatJideOssTest
 		verticalCheckBox.addActionListener(e -> verticalChanged());
 		add(verticalCheckBox, "cell 4 3");
 
+		//---- clockwiseCheckBox ----
+		clockwiseCheckBox.setText("clockwise");
+		clockwiseCheckBox.setSelected(true);
+		clockwiseCheckBox.addActionListener(e -> clockwiseChanged());
+		add(clockwiseCheckBox, "cell 4 3");
+
 		//---- label1 ----
 		label1.setText("selected");
 		label1.setEnabled(false);
@@ -344,6 +392,11 @@ public class FlatJideOssTest
 		iconCheckBox.setText("icon");
 		iconCheckBox.addActionListener(e -> iconChanged());
 		add(iconCheckBox, "cell 4 4");
+
+		//---- htmlCheckBox ----
+		htmlCheckBox.setText("HTML");
+		htmlCheckBox.addActionListener(e -> htmlChanged());
+		add(htmlCheckBox, "cell 4 4");
 
 		//---- jideToggleButtonLabel ----
 		jideToggleButtonLabel.setText("JideToggleButton:");
@@ -571,7 +624,9 @@ public class FlatJideOssTest
 	private TristateCheckBox tristateCheckBox1;
 	private JLabel triStateLabel1;
 	private JCheckBox verticalCheckBox;
+	private JCheckBox clockwiseCheckBox;
 	private JCheckBox iconCheckBox;
+	private JCheckBox htmlCheckBox;
 	private JCheckBox alwaysDropdownCheckBox;
 	private JCheckBox buttonEnabledCheckBox;
 	// JFormDesigner - End of variables declaration  //GEN-END:variables

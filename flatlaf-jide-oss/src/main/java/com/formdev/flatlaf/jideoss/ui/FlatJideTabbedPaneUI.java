@@ -396,6 +396,10 @@ public class FlatJideTabbedPaneUI
 	protected void paintText( Graphics g, int tabPlacement, Font font, FontMetrics metrics,
 		int tabIndex, String title, Rectangle textRect, boolean isSelected )
 	{
+		// improve rendering of rotated text
+		if( tabPlacement == LEFT || tabPlacement == RIGHT )
+			g = FlatUIUtils.createRotatedTextGraphics( _tabPane, g );
+
 		if( !_tabPane.isEnabled() || !_tabPane.isEnabledAt( tabIndex ) ) {
 			// super method paints disabled text twice with different colors
 			// and one pixel offset to simulate disabled text

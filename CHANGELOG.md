@@ -30,6 +30,8 @@ FlatLaf Change Log
 - Linux with KDE: Fixed detection of display scale factor. (issue #1147)
 - SwingX: `JXDatePicker` now uses inactive background color (same as text
   fields) if not editable. (issue #1177)
+- JIDE: Improved rendering of rotated text in `JideTabbedPane`, `JideButton`,
+  `JideSplitButton` and `JideLabel` on Windows if LCD text antialiasing is used.
 
 
 ## 3.8
