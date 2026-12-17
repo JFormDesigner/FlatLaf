@@ -39,6 +39,9 @@ import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
+import java.awt.font.GlyphVector;
+import java.awt.font.TextLayout;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
@@ -1310,6 +1313,45 @@ debug*/
 		HiDPIUtils.drawStringUnderlineCharAtWithYCorrection( c, (Graphics2D) g, text, underlinedIndex, x, y );
 	}
 
+	/**
+	 * Creates a graphics object that improves rendering of rotated text on LCD screens on Windows.
+	 * <p>
+	 * LCD text antialiasing makes rotated text look "bold" on Windows.
+	 * To avoid this, the returned graphics object paints text, which is rotated by
+	 * 90, 180 or 270 degrees, by filling its outline. This uses grayscale antialiasing.
+	 * Other text is painted as usual.
+	 * <p>
+	 * If not running on Windows, or if the given component does not use LCD text antialiasing,
+	 * then the passed in graphics object is returned.
+	 * <p>
+	 * Use the returned graphics object for {@link #drawString}, {@link #drawStringUnderlineCharAt}
+	 * or to paint HTML views.
+	 *
+	 * @param c the component used to paint the text
+	 * @param g the graphics context used to paint the text; may be rotated before or after invoking this method
+	 * @since 3.8.1
+	 */
+	public static Graphics createRotatedTextGraphics( JComponent c, Graphics g ) {
+		// only necessary on Windows
+		if( !SystemInfo.isWindows )
+			return g;
+
+		// in Java 8, we can not get aaHint from component client property (without using reflection)
+		// --> always create graphics object and decide later when drawing text
+		Object aaHint = c.getClientProperty( RenderingHints.KEY_TEXT_ANTIALIASING );
+		return isLCDTextAntialiasing( aaHint ) || !SystemInfo.isJava_9_orLater // Java 8
+			? new RotatedTextGraphics( (Graphics2D) g )
+			: g;
+	}
+
+	private static boolean isLCDTextAntialiasing( Object aaHint ) {
+		return
+			aaHint == RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB ||
+			aaHint == RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HBGR ||
+			aaHint == RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_VRGB ||
+			aaHint == RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_VBGR;
+	}
+
 	public static boolean hasOpaqueBeenExplicitlySet( JComponent c ) {
 		boolean oldOpaque = c.isOpaque();
 		LookAndFeel.installProperty( c, "opaque", !oldOpaque );
@@ -1361,6 +1403,104 @@ debug*/
 	 */
 	public static boolean canUseSharedUI( JComponent c ) {
 		return !FlatStylingSupport.hasStyleProperty( c );
+	}
+
+	//---- class RotatedTextGraphics ------------------------------------------
+
+	/**
+	 * Paints rotated text by filling its outline.
+	 */
+	private static class RotatedTextGraphics
+		extends Graphics2DProxy
+	{
+		private final Graphics2D delegate;
+
+		RotatedTextGraphics( Graphics2D delegate ) {
+			super( delegate );
+			this.delegate = delegate;
+		}
+
+		@Override
+		public Graphics create() {
+			return new RotatedTextGraphics( (Graphics2D) super.create() );
+		}
+
+		@Override
+		public Graphics create( int x, int y, int width, int height ) {
+			return new RotatedTextGraphics( (Graphics2D) super.create( x, y, width, height ) );
+		}
+
+		@Override
+		public void drawString( String str, int x, int y ) {
+			if( isRotated() )
+				drawOutline( str, x, y );
+			else
+				super.drawString( str, x, y );
+		}
+
+		@Override
+		public void drawString( String str, float x, float y ) {
+			if( isRotated() )
+				drawOutline( str, x, y );
+			else
+				super.drawString( str, x, y );
+		}
+
+		@Override
+		public void drawChars( char[] data, int offset, int length, int x, int y ) {
+			if( isRotated() )
+				drawOutline( new String( data, offset, length ), x, y );
+			else
+				super.drawChars( data, offset, length, x, y );
+		}
+
+		@Override
+		public void drawGlyphVector( GlyphVector g, float x, float y ) {
+			if( isRotated() )
+				fillOutline( g.getOutline( x, y ) );
+			else
+				super.drawGlyphVector( g, x, y );
+		}
+
+		/**
+		 * Returns whether the graphics context is rotated by 90, 180 or 270 degrees.
+		 */
+		private boolean isRotated() {
+			if( !SystemInfo.isJava_9_orLater ) {
+				// Java 8
+				Object aaHint = delegate.getRenderingHint( RenderingHints.KEY_TEXT_ANTIALIASING );
+				if( !isLCDTextAntialiasing( aaHint ) )
+					return false; // use default text rendering
+			}
+
+			AffineTransform t = delegate.getTransform();
+			double scaleX = t.getScaleX();
+			double scaleY = t.getScaleY();
+			double shearX = t.getShearX();
+			double shearY = t.getShearY();
+
+			return (shearX < 0 && shearY > 0 && scaleX == 0 && scaleY == 0) || // 90 degrees
+				   (shearX > 0 && shearY < 0 && scaleX == 0 && scaleY == 0) || // 270 degrees
+				   (shearX == 0 && shearY == 0 && scaleX < 0 && scaleY < 0); // 180 degrees
+		}
+
+		private void drawOutline( String str, float x, float y ) {
+			// TextLayout does not support empty text
+			if( str.isEmpty() )
+				return;
+
+			TextLayout layout = new TextLayout( str, delegate.getFont(), delegate.getFontRenderContext() );
+			fillOutline( layout.getOutline( AffineTransform.getTranslateInstance( x, y ) ) );
+		}
+
+		private void fillOutline( Shape outline ) {
+			Object[] oldRenderingHints = FlatUIUtils.setRenderingHints( delegate );
+			try {
+				delegate.fill( outline );
+			} finally {
+				FlatUIUtils.resetRenderingHints( delegate, oldRenderingHints );
+			}
+		}
 	}
 
 	//---- class RepaintFocusListener -----------------------------------------
