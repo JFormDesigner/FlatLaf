@@ -242,6 +242,11 @@ debug*/
 	/**
 	 * Restores foreground in style sheet of the HTML view
 	 * to the value replaced by {@link #updateRendererCSSForeground(View, Color)}.
+	 * <p>
+	 * <strong>Warning</strong>: Do not update and restore the foreground each time
+	 * a component is painted. Changing the foreground revalidates and repaints
+	 * the component, which would result in endless repainting.
+	 * Instead, restore the foreground only if the component state has changed.
 	 *
 	 * @see #updateRendererCSSForeground(View, Color)
 	 * @since 3.8

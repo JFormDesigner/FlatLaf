@@ -88,6 +88,7 @@ import javax.swing.plaf.ComponentUI;
 import javax.swing.plaf.TabbedPaneUI;
 import javax.swing.plaf.UIResource;
 import javax.swing.plaf.basic.BasicTabbedPaneUI;
+import javax.swing.text.Document;
 import javax.swing.text.JTextComponent;
 import javax.swing.text.View;
 import com.formdev.flatlaf.FlatClientProperties;
@@ -210,6 +211,9 @@ public class FlatTabbedPaneUI
 	// tab rotation
 	/** @since 3.3 */ protected static final int NONE = -1;
 	/** @since 3.3 */ protected static final int AUTO = -2;
+
+	// key for property in HTML document of tab title
+	private static final Object KEY_OLD_CSS_FOREGROUND = new Object();
 
 	private static Set<KeyStroke> focusForwardTraversalKeys;
 	private static Set<KeyStroke> focusBackwardTraversalKeys;
@@ -1302,13 +1306,7 @@ debug*/
 			// html
 			View view = getTextViewForTab( tabIndex );
 			if( view != null ) {
-				// update disabled foreground color in HTML view
-				// if tab is disabled, but tabbed pane is enabled
-				// (UIManager.getColor("textInactiveText") is used for disabled tabbed panes;
-				// see: javax.swing.text.GlyphView.paint())
-				Object oldCSSForeground = null;
-				if( !tabPane.isEnabledAt( tabIndex ) && tabPane.isEnabled() )
-					oldCSSForeground = FlatHTML.updateRendererCSSForeground( view, disabledForeground );
+				updateHTMLForeground( view, tabIndex );
 
 				AffineTransform oldTransform = rotateGraphics( g, tabPlacement, textRect );
 				Rectangle textRect2 = (oldTransform != null)
@@ -1319,9 +1317,6 @@ debug*/
 
 				if( oldTransform != null )
 					((Graphics2D)g).setTransform( oldTransform );
-
-				if( oldCSSForeground != null )
-					FlatHTML.restoreRendererCSSForeground( view, oldCSSForeground );
 				return;
 			}
 
@@ -1337,6 +1332,34 @@ debug*/
 			if( oldTransform != null )
 				((Graphics2D)g).setTransform( oldTransform );
 		} );
+	}
+
+	/**
+	 * Updates foreground color in HTML view if tab is disabled, but tabbed pane is enabled.
+	 * Otherwise, restores original foreground color.
+	 * (UIManager.getColor("textInactiveText") is used for disabled tabbed panes;
+	 * see: javax.swing.text.GlyphView.paint())
+	 * <p>
+	 * Changing the foreground color in the HTML view revalidates and repaints the tabbed pane.
+	 * Because this method is invoked while painting, the color must be changed only
+	 * if the tab state has changed. Otherwise, the tabbed pane would repaint endlessly.
+	 * So do not restore the original color after painting. Instead, remember it in
+	 * the HTML document and restore it when the tab is painted enabled the next time.
+	 */
+	private void updateHTMLForeground( View view, int tabIndex ) {
+		Document doc = view.getDocument();
+		Object oldCSSForeground = doc.getProperty( KEY_OLD_CSS_FOREGROUND );
+
+		if( !tabPane.isEnabledAt( tabIndex ) && tabPane.isEnabled() ) {
+			Object old = FlatHTML.updateRendererCSSForeground( view, disabledForeground );
+
+			// keep original color if disabledForeground has changed
+			if( old != null && oldCSSForeground == null )
+				doc.putProperty( KEY_OLD_CSS_FOREGROUND, old );
+		} else if( oldCSSForeground != null ) {
+			FlatHTML.restoreRendererCSSForeground( view, oldCSSForeground );
+			doc.putProperty( KEY_OLD_CSS_FOREGROUND, null );
+		}
 	}
 
 	@Override
