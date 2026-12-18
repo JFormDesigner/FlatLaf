@@ -25,6 +25,8 @@ import java.awt.Frame;
 import java.awt.Graphics;
 import java.awt.GraphicsConfiguration;
 import java.awt.Insets;
+import java.awt.MouseInfo;
+import java.awt.PointerInfo;
 import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.Window;
@@ -70,6 +72,9 @@ public abstract class FlatWindowResizer
 	protected final DragBorderComponent bottomDragComp;
 	protected final DragBorderComponent leftDragComp;
 	protected final DragBorderComponent rightDragComp;
+
+	// whether window is resized by Linux window manager
+	boolean linuxNativeResize;
 
 	protected FlatWindowResizer( JComponent resizeComp ) {
 		this.resizeComp = resizeComp;
@@ -329,7 +334,18 @@ public abstract class FlatWindowResizer
 
 		@Override
 		protected Rectangle getParentBounds() {
-			GraphicsConfiguration gc = window.getGraphicsConfiguration();
+			Rectangle bounds = getUsableScreenBounds( window.getGraphicsConfiguration() );
+
+			// if mouse is on another screen, include that screen
+			// to allow resizing window across multiple screens
+			PointerInfo pointerInfo = MouseInfo.getPointerInfo();
+			if( pointerInfo != null )
+				bounds = bounds.union( getUsableScreenBounds( pointerInfo.getDevice().getDefaultConfiguration() ) );
+
+			return bounds;
+		}
+
+		private Rectangle getUsableScreenBounds( GraphicsConfiguration gc ) {
 			Rectangle bounds = gc.getBounds();
 			Insets insets = FlatUIUtils.getScreenInsets( gc );
 			return new Rectangle( bounds.x + insets.left, bounds.y + insets.top,
@@ -385,7 +401,8 @@ public abstract class FlatWindowResizer
 					case SE_RESIZE_CURSOR:	direction = FlatNativeLinuxLibrary.SIZE_BOTTOMRIGHT; break;
 				}
 
-				if( direction >= 0 && FlatNativeLinuxLibrary.moveOrResizeWindow( window, e, direction ) )
+				linuxNativeResize = direction >= 0 && FlatNativeLinuxLibrary.moveOrResizeWindow( window, e, direction );
+				if( linuxNativeResize )
 					return;
 			}
 
@@ -599,6 +616,7 @@ debug*/
 			dragRightOffset = windowBounds.x + windowBounds.width - xOnScreen;
 			dragBottomOffset = windowBounds.y + windowBounds.height - yOnScreen;
 
+			linuxNativeResize = false;
 			beginResizing( resizeDir, e );
 		}
 
@@ -630,6 +648,11 @@ debug*/
 
 		@Override
 		public void mouseDragged( MouseEvent e ) {
+			// ignore drag events that are still received while (or after)
+			// window manager resizes window
+			if( linuxNativeResize )
+				return;
+
 			if( !SwingUtilities.isLeftMouseButton( e ) || !isWindowResizable() )
 				return;
 
