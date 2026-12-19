@@ -1400,6 +1400,9 @@ debug*/
 
 		private Point dragOffset;
 		private boolean linuxNativeMove;
+		private int linuxNativeMoveRequests;
+		private long linuxNativeMoveTime;
+		private Point linuxNativeMoveLocation;
 
 		@Override
 		public void mouseClicked( MouseEvent e ) {
@@ -1433,6 +1436,7 @@ debug*/
 
 			dragOffset = SwingUtilities.convertPoint( mouseLayer, e.getPoint(), window );
 			linuxNativeMove = false;
+			linuxNativeMoveRequests = 0;
 		}
 
 		@Override public void mouseReleased( MouseEvent e ) {}
@@ -1446,8 +1450,11 @@ debug*/
 			if( window == null || dragOffset == null )
 				return; // should never occur
 
-			if( linuxNativeMove )
-				return;
+			if( linuxNativeMove ) {
+				if( !isLinuxNativeMoveIgnored( e ) )
+					return;
+				linuxNativeMove = false;
+			}
 
 			if( !SwingUtilities.isLeftMouseButton( e ) )
 				return;
@@ -1456,10 +1463,18 @@ debug*/
 				return; // do nothing if having native window border
 
 			// on Linux, move window using window manager
-			if( SystemInfo.isLinux && FlatNativeLinuxLibrary.isWMUtilsSupported( window ) ) {
+			// (if window manager ignores first request, try it once again before moving window from Java)
+			if( SystemInfo.isLinux && linuxNativeMoveRequests < 2 && FlatNativeLinuxLibrary.isWMUtilsSupported( window ) ) {
+				// get location before request because window manager may move window immediately
+				Point oldLocation = window.getLocation();
+
 				linuxNativeMove = FlatNativeLinuxLibrary.moveOrResizeWindow( window, e, FlatNativeLinuxLibrary.MOVE );
-				if( linuxNativeMove )
+				if( linuxNativeMove ) {
+					linuxNativeMoveRequests++;
+					linuxNativeMoveTime = System.currentTimeMillis();
+					linuxNativeMoveLocation = oldLocation;
 					return;
+				}
 			}
 
 			// restore window if it is maximized
@@ -1495,6 +1510,25 @@ debug*/
 
 			// move window
 			window.setLocation( newX, newY );
+		}
+
+		/**
+		 * Checks whether window manager ignored the request to move the window,
+		 * which may happen if window was inactive when starting to drag it.
+		 * <p>
+		 * If window manager moves the window, it grabs the mouse and we no longer receive
+		 * drag events, except for some that occurred before window manager grabbed the mouse.
+		 */
+		private boolean isLinuxNativeMoveIgnored( MouseEvent e ) {
+			// window manager already moved window
+			// (clear location to ignore all further drag events until next mouse press)
+			if( linuxNativeMoveLocation == null || !linuxNativeMoveLocation.equals( window.getLocation() ) ) {
+				linuxNativeMoveLocation = null;
+				return false;
+			}
+
+			// give window manager some time to grab the mouse
+			return e.getWhen() - linuxNativeMoveTime > 200;
 		}
 
 		@Override public void mouseMoved( MouseEvent e ) {}

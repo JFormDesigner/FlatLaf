@@ -75,6 +75,9 @@ public abstract class FlatWindowResizer
 
 	// whether window is resized by Linux window manager
 	boolean linuxNativeResize;
+	int linuxNativeResizeRequests;
+	long linuxNativeResizeDragTime;
+	Rectangle linuxNativeResizeBounds;
 
 	protected FlatWindowResizer( JComponent resizeComp ) {
 		this.resizeComp = resizeComp;
@@ -388,7 +391,10 @@ public abstract class FlatWindowResizer
 		@Override
 		protected void beginResizing( int resizeDir, MouseEvent e ) {
 			// on Linux, resize window using window manager
-			if( SystemInfo.isLinux && window != null && FlatNativeLinuxLibrary.isWMUtilsSupported( window ) ) {
+			// (if window manager ignores first request, try it once again before resizing window from Java)
+			if( SystemInfo.isLinux && window != null && linuxNativeResizeRequests < 2 &&
+				FlatNativeLinuxLibrary.isWMUtilsSupported( window ) )
+			{
 				int direction = -1;
 				switch( resizeDir ) {
 					case N_RESIZE_CURSOR:	direction = FlatNativeLinuxLibrary.SIZE_TOP; break;
@@ -401,10 +407,23 @@ public abstract class FlatWindowResizer
 					case SE_RESIZE_CURSOR:	direction = FlatNativeLinuxLibrary.SIZE_BOTTOMRIGHT; break;
 				}
 
+				// get bounds before request because window manager may resize window immediately
+				Rectangle oldBounds = getWindowBounds();
+
 				linuxNativeResize = direction >= 0 && FlatNativeLinuxLibrary.moveOrResizeWindow( window, e, direction );
-				if( linuxNativeResize )
+				if( linuxNativeResize ) {
+					linuxNativeResizeRequests++;
+					linuxNativeResizeDragTime = 0;
+					linuxNativeResizeBounds = oldBounds;
 					return;
+				}
 			}
+
+			// Do not show center component if window manager ignored requests because mouse
+			// is no longer grabbed and mouse released event may be not received,
+			// which would result in a wrong cursor after resizing.
+			if( linuxNativeResizeRequests > 0 )
+				return;
 
 			centerComp.setBounds( 0, 0, resizeComp.getWidth(), resizeComp.getHeight() );
 			centerComp.setCursor( getPredefinedCursor( resizeDir ) );
@@ -617,6 +636,7 @@ debug*/
 			dragBottomOffset = windowBounds.y + windowBounds.height - yOnScreen;
 
 			linuxNativeResize = false;
+			linuxNativeResizeRequests = 0;
 			beginResizing( resizeDir, e );
 		}
 
@@ -650,11 +670,19 @@ debug*/
 		public void mouseDragged( MouseEvent e ) {
 			// ignore drag events that are still received while (or after)
 			// window manager resizes window
-			if( linuxNativeResize )
+			if( linuxNativeResize && !isLinuxNativeResizeIgnored( e ) )
 				return;
 
 			if( !SwingUtilities.isLeftMouseButton( e ) || !isWindowResizable() )
 				return;
+
+			// window manager ignored request --> try again or resize window from Java
+			if( linuxNativeResize ) {
+				linuxNativeResize = false;
+				beginResizing( resizeDir, e );
+				if( linuxNativeResize )
+					return;
+			}
 
 			int xOnScreen = e.getXOnScreen();
 			int yOnScreen = e.getYOnScreen();
@@ -729,6 +757,25 @@ debug*/
 			// set window bounds
 			if( !newBounds.equals( oldBounds ) )
 				setWindowBounds( newBounds );
+		}
+
+		/**
+		 * Checks whether window manager ignored the request to resize the window,
+		 * which may happen if window was inactive when starting to resize it.
+		 */
+		private boolean isLinuxNativeResizeIgnored( MouseEvent e ) {
+			// window manager already resized window
+			// (clear bounds to ignore all further drag events until next mouse press)
+			if( linuxNativeResizeBounds == null || !linuxNativeResizeBounds.equals( getWindowBounds() ) ) {
+				linuxNativeResizeBounds = null;
+				return false;
+			}
+
+			// give window manager some time to resize window
+			// (starting at first drag event because resizing is requested when mouse is pressed)
+			if( linuxNativeResizeDragTime == 0 )
+				linuxNativeResizeDragTime = e.getWhen();
+			return e.getWhen() - linuxNativeResizeDragTime > 200;
 		}
 
 		private void changeWidth( Rectangle oldBounds, Rectangle newBounds, int width ) {
