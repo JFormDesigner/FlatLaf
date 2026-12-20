@@ -8,6 +8,9 @@ FlatLaf Change Log
   characters on macOS. (issue #1174)
 - HTML: Fixed unexpected wrapping of text with fractional glyph widths (e.g.
   Arabic text) on HiDPI screens with scale factors like 150%. (issue #1167)
+- Button and ToggleButton: Styled `background` and `foreground` were not used on
+  borderless/toolbar buttons (only on hover), on default buttons, and when
+  focused. Regression since FlatLaf 3.6.1. (PR #1159, issue #1096)
 - Table: Fixed selection-colored lines remaining below previously selected
   rows, when grid lines are shown and intercell spacing is used, on Windows
   with scale factors 125%, 150%, 175%, etc. (regression in 3.8; issue #1176)
