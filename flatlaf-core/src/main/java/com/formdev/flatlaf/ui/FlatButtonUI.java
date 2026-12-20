@@ -368,6 +368,12 @@ public class FlatButtonUI
 	protected void applyStyle( AbstractButton b, Object style ) {
 		oldStyleValues = FlatStylingSupport.parseAndApply( oldStyleValues, style,
 			(key, value) -> applyStyleProperty( b, key, value ) );
+
+		// forget styled colors if no longer styled
+		if( oldStyleValues == null || !oldStyleValues.containsKey( "background" ) )
+			styledBackground = null;
+		if( oldStyleValues == null || !oldStyleValues.containsKey( "foreground" ) )
+			styledForeground = null;
 	}
 
 	/** @since 2 */
@@ -706,8 +712,8 @@ public class FlatButtonUI
 		return buttonStateColor( c,
 			getBackgroundBase( c, def ),
 			disabledBackground,
-			isCustomBackground( c.getBackground() ) &&
-			!isStyledStateColor( c.getBackground(), styledBackground, def ? "default.focusedBackground" : "focusedBackground" )
+			isCustomBackground( c.getBackground() ) && !useStyledStateColor( c.getBackground(),
+					styledBackground, def ? "default.focusedBackground" : "focusedBackground" )
 				? null
 				: (def ? defaultFocusedBackground : focusedBackground),
 			def ? defaultHoverBackground : hoverBackground,
@@ -765,7 +771,7 @@ public class FlatButtonUI
 			return buttonStateColor( c,
 				toolBarButton
 					? (toolbarSelectedForeground != null ? toolbarSelectedForeground : fg)
-					: (isCustomForeground( fg ) && !isStyledStateColor( fg, styledForeground, "selectedForeground" ) ? fg : selectedForeground),
+					: (isCustomForeground( fg ) && !useStyledStateColor( fg, styledForeground, "selectedForeground" ) ? fg : selectedForeground),
 				toolBarButton
 					? (toolbarDisabledSelectedForeground != null ? toolbarDisabledSelectedForeground : disabledText)
 					: (disabledSelectedForeground != null ? disabledSelectedForeground : disabledText),
@@ -787,8 +793,8 @@ public class FlatButtonUI
 		return buttonStateColor( c,
 			getForegroundBase( c, def ),
 			disabledText,
-			isCustomForeground( fg ) &&
-			!isStyledStateColor( fg, styledForeground, def ? "default.focusedForeground" : "focusedForeground" )
+			isCustomForeground( fg ) && !useStyledStateColor( fg, styledForeground,
+					def ? "default.focusedForeground" : "focusedForeground" )
 				? null
 				: (def ? defaultFocusedForeground : focusedForeground),
 			def ? defaultHoverForeground : hoverForeground,
@@ -814,9 +820,9 @@ public class FlatButtonUI
 	 * although the button has a custom background/foreground.
 	 * This is the case if both the custom color and the state color are set via style.
 	 */
-	private boolean isStyledStateColor( Color customColor, Color styledColor, String stateKey ) {
-		return customColor == styledColor &&
-			oldStyleValues != null && oldStyleValues.containsKey( stateKey );
+	private boolean useStyledStateColor( Color customColor, Color styledColor, String stateColorKey ) {
+		return styledColor != null && customColor == styledColor &&
+			oldStyleValues != null && oldStyleValues.containsKey( stateColorKey );
 	}
 
 	@Override

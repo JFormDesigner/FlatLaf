@@ -16,9 +16,12 @@
 
 package com.formdev.flatlaf.testing;
 
+import java.awt.Color;
+import java.awt.Component;
 import java.util.function.Predicate;
 import javax.swing.*;
 import com.formdev.flatlaf.FlatClientProperties;
+import com.formdev.flatlaf.extras.components.FlatButton;
 import net.miginfocom.swing.*;
 
 /**
@@ -43,10 +46,42 @@ public class FlatComponentStateTest
 		textField2.putClientProperty( FlatClientProperties.COMPONENT_FOCUS_OWNER, focused );
 		comboBox1.putClientProperty( FlatClientProperties.COMPONENT_FOCUS_OWNER, unfocused );
 		comboBox2.putClientProperty( FlatClientProperties.COMPONENT_FOCUS_OWNER, focused );
+
+		buttonTypeField.init( FlatButton.ButtonType.class, true );
+	}
+
+	private void buttonTypeChanged() {
+		FlatButton.ButtonType value = buttonTypeField.getSelectedValue();
+		String clientValue = (value != null) ? value.toString() : null;
+
+		for( Component c : getComponents() ) {
+			if( c instanceof AbstractButton && !(c instanceof JCheckBox) && !(c instanceof JRadioButton) &&
+				!((AbstractButton)c).getText().isEmpty() )
+			{
+				((AbstractButton)c).putClientProperty( FlatClientProperties.BUTTON_TYPE, clientValue );
+			}
+		}
+	}
+
+	private void bgChanged() {
+		for( Component c : getComponents() ) {
+			if( c instanceof AbstractButton && !(c instanceof JCheckBox) && !(c instanceof JRadioButton) ) {
+				((AbstractButton)c).putClientProperty( FlatClientProperties.STYLE, null );
+				c.setBackground( UIManager.getColor( "Button.background" ) );
+
+				if( bgSetRadioButton.isSelected() || bgSetAndStyleRadioButton.isSelected() )
+					c.setBackground( new Color( 0xccffcc ) );
+				if( bgStyleRadioButton.isSelected() || bgSetAndStyleRadioButton.isSelected() )
+					((AbstractButton)c).putClientProperty( FlatClientProperties.STYLE, "background: #fcc" );
+			}
+		}
 	}
 
 	private void initComponents() {
 		// JFormDesigner - Component initialization - DO NOT MODIFY  //GEN-BEGIN:initComponents
+		JPanel buttonTypePanel = new JPanel();
+		JLabel buttonTypeLabel = new JLabel();
+		buttonTypeField = new FlatTestEnumSelector<>();
 		label11 = new JLabel();
 		label12 = new JLabel();
 		label32 = new JLabel();
@@ -71,6 +106,12 @@ public class FlatComponentStateTest
 		testStateToggleButton12 = new FlatComponentStateTest.TestStateToggleButton();
 		testStateButton15 = new FlatComponentStateTest.TestStateButton();
 		testStateButton19 = new FlatComponentStateTest.TestStateButton();
+		JPanel bgPanel = new JPanel();
+		JLabel bgLabel = new JLabel();
+		bgDefaultRadioButton = new JRadioButton();
+		bgSetRadioButton = new JRadioButton();
+		bgStyleRadioButton = new JRadioButton();
+		bgSetAndStyleRadioButton = new JRadioButton();
 		label2 = new JLabel();
 		testStateButton2 = new FlatComponentStateTest.TestStateButton();
 		testStateButton8 = new FlatComponentStateTest.TestStateButton();
@@ -175,6 +216,7 @@ public class FlatComponentStateTest
 			"[fill]" +
 			"[fill]para" +
 			"[fill]" +
+			"[fill]para" +
 			"[fill]",
 			// rows
 			"[]" +
@@ -195,6 +237,26 @@ public class FlatComponentStateTest
 			"[]" +
 			"[]" +
 			"[]"));
+
+		//======== buttonTypePanel ========
+		{
+			buttonTypePanel.setLayout(new MigLayout(
+				"hidemode 3",
+				// columns
+				"[fill]" +
+				"[fill]",
+				// rows
+				"[]"));
+
+			//---- buttonTypeLabel ----
+			buttonTypeLabel.setText("Button type:");
+			buttonTypePanel.add(buttonTypeLabel, "cell 0 0");
+
+			//---- buttonTypeField ----
+			buttonTypeField.addActionListener(e -> buttonTypeChanged());
+			buttonTypePanel.add(buttonTypeField, "cell 1 0");
+		}
+		add(buttonTypePanel, "north");
 
 		//---- label11 ----
 		label11.setText("JButton");
@@ -309,6 +371,46 @@ public class FlatComponentStateTest
 		testStateButton19.putClientProperty(FlatClientProperties.MINIMUM_WIDTH, 0);
 		testStateButton19.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_HELP);
 		add(testStateButton19, "cell 10 2");
+
+		//======== bgPanel ========
+		{
+			bgPanel.setLayout(new MigLayout(
+				"hidemode 3",
+				// columns
+				"[fill]",
+				// rows
+				"[]" +
+				"[]0" +
+				"[]0" +
+				"[]0" +
+				"[]"));
+
+			//---- bgLabel ----
+			bgLabel.setText("Button background:");
+			bgPanel.add(bgLabel, "cell 0 0");
+
+			//---- bgDefaultRadioButton ----
+			bgDefaultRadioButton.setText("UI default");
+			bgDefaultRadioButton.setSelected(true);
+			bgDefaultRadioButton.addActionListener(e -> bgChanged());
+			bgPanel.add(bgDefaultRadioButton, "cell 0 1");
+
+			//---- bgSetRadioButton ----
+			bgSetRadioButton.setText("setBackground(green)");
+			bgSetRadioButton.addActionListener(e -> bgChanged());
+			bgPanel.add(bgSetRadioButton, "cell 0 2");
+
+			//---- bgStyleRadioButton ----
+			bgStyleRadioButton.setText("style background: #red");
+			bgStyleRadioButton.addActionListener(e -> bgChanged());
+			bgPanel.add(bgStyleRadioButton, "cell 0 3");
+
+			//---- bgSetAndStyleRadioButton ----
+			bgSetAndStyleRadioButton.setText("Both");
+			bgSetAndStyleRadioButton.addActionListener(e -> bgChanged());
+			bgPanel.add(bgSetAndStyleRadioButton, "cell 0 4");
+		}
+		add(bgPanel, "cell 11 1 1 6,aligny top,growy 0");
 
 		//---- label2 ----
 		label2.setText("hover");
@@ -761,10 +863,18 @@ public class FlatComponentStateTest
 		add(label38, "cell 0 17");
 		add(comboBox1, "cell 1 17 2 1");
 		add(comboBox2, "cell 3 17 2 1");
+
+		//---- buttonGroup1 ----
+		ButtonGroup buttonGroup1 = new ButtonGroup();
+		buttonGroup1.add(bgDefaultRadioButton);
+		buttonGroup1.add(bgSetRadioButton);
+		buttonGroup1.add(bgStyleRadioButton);
+		buttonGroup1.add(bgSetAndStyleRadioButton);
 		// JFormDesigner - End of component initialization  //GEN-END:initComponents
 	}
 
 	// JFormDesigner - Variables declaration - DO NOT MODIFY  //GEN-BEGIN:variables
+	private FlatTestEnumSelector<FlatButton.ButtonType> buttonTypeField;
 	private JLabel label11;
 	private JLabel label12;
 	private JLabel label32;
@@ -789,6 +899,10 @@ public class FlatComponentStateTest
 	private FlatComponentStateTest.TestStateToggleButton testStateToggleButton12;
 	private FlatComponentStateTest.TestStateButton testStateButton15;
 	private FlatComponentStateTest.TestStateButton testStateButton19;
+	private JRadioButton bgDefaultRadioButton;
+	private JRadioButton bgSetRadioButton;
+	private JRadioButton bgStyleRadioButton;
+	private JRadioButton bgSetAndStyleRadioButton;
 	private JLabel label2;
 	private FlatComponentStateTest.TestStateButton testStateButton2;
 	private FlatComponentStateTest.TestStateButton testStateButton8;

@@ -21,9 +21,11 @@ import java.awt.Color;
 import java.util.HashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import javax.swing.AbstractButton;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JRootPane;
+import javax.swing.JToggleButton;
 import javax.swing.UIManager;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -373,30 +375,54 @@ public class TestFlatButton
 		// issue #1096: styled background must not be replaced by focused background from UI defaults
 		JButton b = new JButton();
 		b.putClientProperty( FlatClientProperties.STYLE, "background: #020001" );
+		Color c = new Color( 0x020001 );
 
 		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getBackground( b2 ),
-			new Color( 0x020001 ),
+			c,
 			UIManager.getColor( "Button.disabledBackground" ),
-			new Color( 0x020001 ),
+			c,
 			UIManager.getColor( "Button.hoverBackground" ),
 			UIManager.getColor( "Button.pressedBackground" ) );
 
-		// borderless
-		b.putClientProperty( FlatClientProperties.STYLE, "buttonType: borderless; background: #020001" );
-		assertEquals( new Color( 0x020001 ), ((FlatButtonUI)b.getUI()).getBackground( b ) );
+		// selected
+		b.setSelected( true );
+		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getBackground( b2 ),
+			UIManager.getColor( "Button.selectedBackground" ),
+			UIManager.getColor( "Button.disabledSelectedBackground" ),
+			null,
+			null,
+			UIManager.getColor( "Button.pressedBackground" ) );
+		b.setSelected( false );
 
 		// default
-		b.putClientProperty( FlatClientProperties.STYLE, "background: #020001" );
 		JRootPane rootPane = new JRootPane();
 		rootPane.getContentPane().add( b );
 		rootPane.setDefaultButton( b );
 		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getBackground( b2 ),
-			new Color( 0x020001 ),
+			c,
 			UIManager.getColor( "Button.disabledBackground" ),
-			new Color( 0x020001 ),
+			c,
+			UIManager.getColor( "Button.default.hoverBackground" ),
+			UIManager.getColor( "Button.default.pressedBackground" ) );
+
+		// default with styled default focused background
+		b.putClientProperty( FlatClientProperties.STYLE, "background: #020001; default.focusedBackground: #020002" );
+		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getBackground( b2 ),
+			c,
+			UIManager.getColor( "Button.disabledBackground" ),
+			new Color( 0x020002 ),
 			UIManager.getColor( "Button.default.hoverBackground" ),
 			UIManager.getColor( "Button.default.pressedBackground" ) );
 		rootPane.getContentPane().remove( b );
+
+		// remove style
+		b.putClientProperty( FlatClientProperties.STYLE, null );
+		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getBackground( b2 ),
+			UIManager.getColor( "Button.background" ),
+			UIManager.getColor( "Button.disabledBackground" ),
+			UIManager.getColor( "Button.focusedBackground" ),
+			UIManager.getColor( "Button.hoverBackground" ),
+			UIManager.getColor( "Button.pressedBackground" ) );
 	}
 
 	@Test
@@ -404,18 +430,19 @@ public class TestFlatButton
 		// issue #1096: styled foreground must not be replaced by focused/selected foreground from UI defaults
 		JButton b = new JButton();
 		b.putClientProperty( FlatClientProperties.STYLE, "foreground: #020001" );
+		Color c = new Color( 0x020001 );
 
 		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getForeground( b2 ),
-			new Color( 0x020001 ),
+			c,
 			UIManager.getColor( "Button.disabledText" ),
-			new Color( 0x020001 ),
+			c,
 			UIManager.getColor( "Button.hoverForeground" ),
 			UIManager.getColor( "Button.pressedForeground" ) );
 
 		// selected
 		b.setSelected( true );
 		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getForeground( b2 ),
-			new Color( 0x020001 ),
+			c,
 			FlatUIUtils.getUIColor( "Button.disabledSelectedForeground", "Button.disabledText" ),
 			null,
 			null,
@@ -427,15 +454,126 @@ public class TestFlatButton
 		rootPane.getContentPane().add( b );
 		rootPane.setDefaultButton( b );
 		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getForeground( b2 ),
-			new Color( 0x020001 ),
+			c,
 			UIManager.getColor( "Button.disabledText" ),
-			new Color( 0x020001 ),
+			c,
+			UIManager.getColor( "Button.default.hoverForeground" ),
+			UIManager.getColor( "Button.default.pressedForeground" ) );
+
+		// default with styled default focused foreground
+		b.putClientProperty( FlatClientProperties.STYLE, "foreground: #020001; default.focusedForeground: #020002" );
+		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getForeground( b2 ),
+			c,
+			UIManager.getColor( "Button.disabledText" ),
+			new Color( 0x020002 ),
 			UIManager.getColor( "Button.default.hoverForeground" ),
 			UIManager.getColor( "Button.default.pressedForeground" ) );
 		rootPane.getContentPane().remove( b );
+
+		// remove style
+		b.putClientProperty( FlatClientProperties.STYLE, null );
+		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getForeground( b2 ),
+			UIManager.getColor( "Button.foreground" ),
+			UIManager.getColor( "Button.disabledText" ),
+			UIManager.getColor( "Button.focusedForeground" ),
+			UIManager.getColor( "Button.hoverForeground" ),
+			UIManager.getColor( "Button.pressedForeground" ) );
 	}
 
-	private void testButtonColors( JButton b, Function<JButton, Color> f,
+	@Test
+	void borderlessStyled() {
+		// issue #1096
+		Color bg = new Color( 0x030001 );
+		Color fg = new Color( 0x030002 );
+		JButton b = new JButton();
+		b.putClientProperty( FlatClientProperties.STYLE,
+			"buttonType: borderless; background: #030001; foreground: #030002" );
+
+		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getBackground( b2 ),
+			bg,
+			null,
+			bg,
+			UIManager.getColor( "Button.toolbar.hoverBackground" ),
+			UIManager.getColor( "Button.toolbar.pressedBackground" ) );
+		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getForeground( b2 ),
+			fg,
+			UIManager.getColor( "Button.disabledText" ),
+			fg,
+			UIManager.getColor( "Button.toolbar.hoverForeground" ),
+			UIManager.getColor( "Button.toolbar.pressedForeground" ) );
+	}
+
+	@Test
+	void toggleButtonSelectedForegroundStyled() {
+		// issue #1017
+		JToggleButton b = new JToggleButton();
+		b.putClientProperty( FlatClientProperties.STYLE,
+			"foreground: #030001; selectedForeground: #030002" );
+
+		b.setSelected( true );
+		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getForeground( b2 ),
+			new Color( 0x030002 ),
+			FlatUIUtils.getUIColor( "ToggleButton.disabledSelectedForeground", "ToggleButton.disabledText" ),
+			null,
+			null,
+			UIManager.getColor( "ToggleButton.pressedForeground" ) );
+
+		// explicitly set foreground has higher priority than styled selected foreground
+		Color c = new Color( 0x0a0001 );
+		b.setForeground( c );
+		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getForeground( b2 ),
+			c,
+			FlatUIUtils.getUIColor( "ToggleButton.disabledSelectedForeground", "ToggleButton.disabledText" ),
+			null,
+			null,
+			UIManager.getColor( "ToggleButton.pressedForeground" ) );
+	}
+
+	@Test
+	void explicitColorsRestoredByStyleChange() {
+		// explicitly set colors that are restored when a style is replaced
+		// must still win over styled state colors
+		Color c = new Color( 0x0a0001 );
+		JButton b = new JButton();
+		b.setBackground( c );
+		b.setForeground( c );
+
+		b.putClientProperty( FlatClientProperties.STYLE,
+			"background: #020001;" +
+			"foreground: #020001;" +
+			"focusedBackground: #020003;" +
+			"focusedForeground: #020003;" +
+			"selectedForeground: #020006;" );
+		b.putClientProperty( FlatClientProperties.STYLE,
+			"focusedBackground: #020003;" +
+			"focusedForeground: #020003;" +
+			"selectedForeground: #020006;" );
+
+		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getBackground( b2 ),
+			c,
+			UIManager.getColor( "Button.disabledBackground" ),
+			c,
+			UIManager.getColor( "Button.hoverBackground" ),
+			UIManager.getColor( "Button.pressedBackground" ) );
+		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getForeground( b2 ),
+			c,
+			UIManager.getColor( "Button.disabledText" ),
+			c,
+			UIManager.getColor( "Button.hoverForeground" ),
+			UIManager.getColor( "Button.pressedForeground" ) );
+
+		// selected
+		b.setSelected( true );
+		testButtonColors( b, b2 -> ((FlatButtonUI)b2.getUI()).getForeground( b2 ),
+			c,
+			FlatUIUtils.getUIColor( "Button.disabledSelectedForeground", "Button.disabledText" ),
+			null,
+			null,
+			UIManager.getColor( "Button.pressedForeground" ) );
+		b.setSelected( false );
+	}
+
+	private void testButtonColors( AbstractButton b, Function<AbstractButton, Color> f,
 		Color expectedEnabled, Color expectedDisabled, Color expectedFocused,
 		Color expectedHover, Color expectedPressed
 		)
