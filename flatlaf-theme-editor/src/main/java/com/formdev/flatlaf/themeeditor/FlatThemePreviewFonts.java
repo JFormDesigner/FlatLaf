@@ -61,7 +61,7 @@ public class FlatThemePreviewFonts
 
 		//======== this ========
 		setLayout(new MigLayout(
-			"ltr,insets dialog,hidemode 3",
+			"ltr,insets dialog,hidemode 3,gapy 4",
 			// columns
 			"[left]unrel",
 			// rows

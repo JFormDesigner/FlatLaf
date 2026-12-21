@@ -227,7 +227,7 @@ class FlatThemePreviewSwitches
 
 		//======== this ========
 		setLayout(new MigLayout(
-			"insets dialog,hidemode 3",
+			"insets dialog,hidemode 3,gapy 4",
 			// columns
 			"[fill]" +
 			"[sizegroup 1,center]" +

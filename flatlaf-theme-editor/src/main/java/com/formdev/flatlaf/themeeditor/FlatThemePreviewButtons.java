@@ -90,6 +90,26 @@ class FlatThemePreviewButtons
 		FlatThemeFileEditor.putPrefsString( preview.state, KEY_BUTTON_TYPE, buttonType );
 	}
 
+	private void borderPaintedChanged() {
+		boolean borderPainted = borderPaintedCheckBox.isSelected();
+
+		for( Component c : getComponents() ) {
+			if( c instanceof AbstractButton )
+				((AbstractButton)c).setBorderPainted( borderPainted );
+		}
+	}
+
+	private void focusPaintedChanged() {
+		boolean focusPainted = focusPaintedCheckBox.isSelected();
+
+		for( Component c : getComponents() ) {
+			if( c instanceof AbstractButton )
+				((AbstractButton)c).setFocusPainted( focusPainted );
+		}
+
+		repaint();
+	}
+
 	private void initComponents() {
 		// JFormDesigner - Component initialization - DO NOT MODIFY  //GEN-BEGIN:initComponents
 		JPanel panel1 = new JPanel();
@@ -102,6 +122,8 @@ class FlatThemePreviewButtons
 		JToolBar buttonTypeToolBar2 = new JToolBar();
 		toolBarButtonButton = new JToggleButton();
 		borderlessButton = new JToggleButton();
+		borderPaintedCheckBox = new JCheckBox();
+		focusPaintedCheckBox = new JCheckBox();
 		JLabel label11 = new JLabel();
 		JLabel label27 = new JLabel();
 		JLabel label28 = new JLabel();
@@ -177,13 +199,14 @@ class FlatThemePreviewButtons
 
 		//======== this ========
 		setLayout(new MigLayout(
-			"insets dialog,hidemode 3",
+			"insets dialog,hidemode 3,gapy 6",
 			// columns
 			"[fill]" +
 			"[fill]" +
 			"[fill]para" +
 			"[fill]" +
-			"[fill]para",
+			"[fill]para" +
+			"[fill]",
 			// rows
 			"[]para" +
 			"[]" +
@@ -192,7 +215,7 @@ class FlatThemePreviewButtons
 			"[]" +
 			"[]" +
 			"[]" +
-			"[]unrel" +
+			"[]8" +
 			"[]para" +
 			"[]" +
 			"[]0" +
@@ -200,14 +223,14 @@ class FlatThemePreviewButtons
 			"[]" +
 			"[]" +
 			"[]" +
-			"[]unrel" +
+			"[]8" +
 			"[]para" +
 			"[]" +
 			"[]" +
 			"[]" +
 			"[]" +
 			"[]" +
-			"[]unrel" +
+			"[]8" +
 			"[]"));
 
 		//======== panel1 ========
@@ -219,6 +242,7 @@ class FlatThemePreviewButtons
 				"[fill]",
 				// rows
 				"[]0" +
+				"[]" +
 				"[]"));
 
 			//---- buttonTypeLabel ----
@@ -275,8 +299,20 @@ class FlatThemePreviewButtons
 				buttonTypeToolBar2.add(borderlessButton);
 			}
 			panel1.add(buttonTypeToolBar2, "cell 1 1");
+
+			//---- borderPaintedCheckBox ----
+			borderPaintedCheckBox.setText("border painted");
+			borderPaintedCheckBox.setSelected(true);
+			borderPaintedCheckBox.addActionListener(e -> borderPaintedChanged());
+			panel1.add(borderPaintedCheckBox, "cell 1 2");
+
+			//---- focusPaintedCheckBox ----
+			focusPaintedCheckBox.setText("focus painted");
+			focusPaintedCheckBox.setSelected(true);
+			focusPaintedCheckBox.addActionListener(e -> focusPaintedChanged());
+			panel1.add(focusPaintedCheckBox, "cell 1 2");
 		}
-		add(panel1, "cell 0 0 5 1");
+		add(panel1, "cell 0 0 6 1");
 
 		//---- label11 ----
 		label11.setText("JButton");
@@ -674,6 +710,8 @@ class FlatThemePreviewButtons
 	private JToggleButton tabButton;
 	private JToggleButton toolBarButtonButton;
 	private JToggleButton borderlessButton;
+	private JCheckBox borderPaintedCheckBox;
+	private JCheckBox focusPaintedCheckBox;
 	// JFormDesigner - End of variables declaration  //GEN-END:variables
 
 	//---- class TestStateButton ----------------------------------------------
