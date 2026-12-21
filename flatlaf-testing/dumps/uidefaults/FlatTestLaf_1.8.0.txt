@@ -1,8 +1,8 @@
 Class  com.formdev.flatlaf.testing.FlatTestLaf
 ID     FlatLaf - FlatLaf Test
 Name   FlatLaf Test
-Java   1.8.0_202
-OS     Windows 10
+Java   1.8.0_512
+OS     Windows 11
 
 
 #----  ----
@@ -617,8 +617,9 @@ Menu.opaque                    false
 Menu.preserveTopLevelSelection false
 Menu.selectionBackground       #00aa00  HSL 120 100  33    javax.swing.plaf.ColorUIResource [UI]
 Menu.selectionForeground       #ffff00  HSL  60 100  50    javax.swing.plaf.ColorUIResource [UI]
-Menu.shortcutKeys              length=1    [I
+Menu.shortcutKeys              length=2    [I
     [0] 8
+    [1] 8200
 Menu.submenuPopupOffsetX       [active] -4
 Menu.submenuPopupOffsetY       [active] -4
 

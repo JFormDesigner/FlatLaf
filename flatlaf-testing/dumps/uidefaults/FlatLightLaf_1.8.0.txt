@@ -1,8 +1,8 @@
 Class  com.formdev.flatlaf.FlatLightLaf
 ID     FlatLaf - FlatLaf Light
 Name   FlatLaf Light
-Java   1.8.0_202
-OS     Windows 10
+Java   1.8.0_512
+OS     Windows 11
 
 
 #----  ----
@@ -595,8 +595,9 @@ Menu.opaque                    false
 Menu.preserveTopLevelSelection false
 Menu.selectionBackground       #2675bf  HSL 209  67  45    javax.swing.plaf.ColorUIResource [UI]
 Menu.selectionForeground       #ffffff  HSL   0   0 100    javax.swing.plaf.ColorUIResource [UI]
-Menu.shortcutKeys              length=1    [I
+Menu.shortcutKeys              length=2    [I
     [0] 8
+    [1] 8200
 Menu.submenuPopupOffsetX       [active] -4
 Menu.submenuPopupOffsetY       [active] -4
 

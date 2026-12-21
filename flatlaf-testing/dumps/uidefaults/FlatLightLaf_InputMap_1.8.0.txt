@@ -1,8 +1,8 @@
 Class  com.formdev.flatlaf.FlatLightLaf
 ID     FlatLaf - FlatLaf Light
 Name   FlatLaf Light
-Java   1.8.0_202
-OS     Windows 10
+Java   1.8.0_512
+OS     Windows 11
 
 
 #---- Button ----
