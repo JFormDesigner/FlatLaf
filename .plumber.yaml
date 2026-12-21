@@ -1,0 +1,9 @@
+# Plumber runs its built-in checks and applies only the change below.
+extends: plumber:default
+version: "2.0"
+
+github:
+  controls:
+    # Enable once the tag ruleset also restricts creations
+    tagMustBeProtected:
+      enabled: false
