@@ -178,17 +178,18 @@ public class FlatNativeLinuxLibrary
 		FC_show_hidden						= 1 << 2,
 		FC_local_only						= 1 << 3,  // default
 		FC_do_overwrite_confirmation		= 1 << 4,  // GTK 3 only; removed and always-on in GTK 4
-		FC_create_folders					= 1 << 5,  // default for Save
-		/**
-		 * FlatLaf specific option (not a GTK property).
-		 * In save dialog, append extension of selected filter to file name,
-		 * if file name does not match the filter (like macOS does).
-		 * Extension is derived from first filter pattern (e.g. {@code *.txt}).
-		 * If also {@link #FC_do_overwrite_confirmation} is set, the GTK overwrite confirmation
-		 * is replaced by an own one, which checks the file name with appended extension.
-		 * @since 3.8.1
-		 */
-		FC_append_extension					= 1 << 6;
+		FC_create_folders					= 1 << 5;  // default for Save
+
+	/**
+	 * FlatLaf specific option (not a GTK property).
+	 * In save dialog, append extension of selected filter to file name,
+	 * if file name does not match the filter (like macOS does).
+	 * Extension is derived from first filter pattern (e.g. {@code *.txt}).
+	 * If also {@link #FC_do_overwrite_confirmation} is set, the GTK overwrite confirmation
+	 * is replaced by an own one, which checks the file name with appended extension.
+	 * @since 3.8.1
+	 */
+	public static final int FC_append_extension = 1 << 6;
 
 	/**
 	 * Shows the Linux/GTK system file dialog
