@@ -60,16 +60,22 @@ JNIEXPORT jint JNICALL Java_com_formdev_flatlaf_ui_FlatNativeLinuxLibrary_showMe
 
 	// add buttons
 	for( int i = 0; i < buttonCount; i++ ) {
-		AutoReleaseStringUTF8 str( env, (jstring) env->GetObjectArrayElement( buttons, i ) );
+		AutoReleaseStringUTF8 str( env, (jstring) env->GetObjectArrayElement( buttons, i ), true );
 		gtk_dialog_add_button( GTK_DIALOG( dialog ), str, i );
 	}
 
 	// set default button
-	gtk_dialog_set_default_response( GTK_DIALOG( dialog ), MIN( MAX( defaultButton, 0 ), buttonCount - 1 ) );
+	gtk_dialog_set_default_response( GTK_DIALOG( dialog ), (buttonCount > 0)
+		? MIN( MAX( defaultButton, 0 ), buttonCount - 1 )
+		: GTK_RESPONSE_OK );
 
 	// show message dialog
 	gint responseID = gtk_dialog_run( GTK_DIALOG( dialog ) );
 	gtk_widget_destroy( dialog );
+
+	// default "OK" button (if no buttons given) has index 0
+	if( buttonCount == 0 && responseID == GTK_RESPONSE_OK )
+		return 0;
 
 	// return -1 if closed with ESC key
 	return (responseID >= 0) ? responseID : -1;

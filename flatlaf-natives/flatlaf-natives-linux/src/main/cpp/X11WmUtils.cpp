@@ -99,7 +99,14 @@ static bool sendEvent( JNIEnv *env, jobject window, const char *atom_name,
 
 	awt.Lock( env );
 
-	Window rootWindow = XDefaultRootWindow( display );
+	// get root window of the screen the window is on
+	// (on X servers with multiple screens, this is not necessarily the default root window)
+	XWindowAttributes attrs;
+	if( !XGetWindowAttributes( display, w, &attrs ) ) {
+		awt.Unlock( env );
+		return false;
+	}
+	Window rootWindow = attrs.root;
 
 	// check whether window manager supports message
 	Atom atom = XInternAtom( display, atom_name, false );
@@ -129,34 +136,40 @@ static bool sendEvent( JNIEnv *env, jobject window, const char *atom_name,
 		SubstructureRedirectMask | SubstructureNotifyMask,
 		(XEvent*) &xclient );
 
+	// send requests (ungrab and event) immediately to X server
+	// (otherwise they may stay in output buffer until AWT flushes for some other reason)
+	XFlush( display );
+
 	awt.Unlock( env );
 	return true;
 }
 
 
 static bool isWMHintSupported( Display* display, Window rootWindow, Atom atom ) {
-	Atom type;
-	int format;
-	unsigned long n_atoms;
-	unsigned long bytes_after;
-	Atom* atoms;
+	Atom type = None;
+	int format = 0;
+	unsigned long n_atoms = 0;
+	unsigned long bytes_after = 0;
+	Atom* atoms = NULL;
 
 	// get all supported hints
-	XGetWindowProperty( display, rootWindow,
+	// (out parameters are not set if XGetWindowProperty() fails)
+	int status = XGetWindowProperty( display, rootWindow,
 		XInternAtom( display, "_NET_SUPPORTED", false ),
 		0, 0xffff, False, XA_ATOM,
 		&type, &format, &n_atoms, &bytes_after, (unsigned char**) &atoms );
 
-	if( atoms == NULL )
+	if( status != Success || atoms == NULL )
 		return false;
 
-	if( type != XA_ATOM ) {
+	// format 32 is necessary to access data as Atom array
+	if( type != XA_ATOM || format != 32 ) {
 		XFree( atoms );
 		return false;
 	}
 
 	bool supported = false;
-	for( int i = 0; i < n_atoms; i++ ) {
+	for( unsigned long i = 0; i < n_atoms; i++ ) {
 		if( atoms[i] == atom ) {
 			supported = true;
 			break;
@@ -179,6 +192,13 @@ Window getWindowHandle( JNIEnv* env, JAWT* awt, jobject window, Display** displa
 	}
 
 	JAWT_DrawingSurfaceInfo* dsi = ds->GetDrawingSurfaceInfo( ds );
+	if( dsi == NULL ) {
+		// e.g. if window is not displayable
+		ds->Unlock( ds );
+		awt->FreeDrawingSurface( ds );
+		return 0;
+	}
+
 	JAWT_X11DrawingSurfaceInfo* xdsi = (JAWT_X11DrawingSurfaceInfo*) dsi->platformInfo;
 
 	Window handle = xdsi->drawable;

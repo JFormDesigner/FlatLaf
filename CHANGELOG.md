@@ -3,6 +3,12 @@ FlatLaf Change Log
 
 ## 3.8.1-SNAPSHOT
 
+- SystemFileChooser:
+  - Linux: In save dialog, append extension of selected file filter to file
+    name, if file name does not match the filter (same behavior as on macOS).
+    When switching filters, the extension in the file name field is replaced
+    with the extension of the new filter (same behavior as on Windows).
+  - Several minor fixes and improvements.
 - ScaledImageIcon: Support animated images (e.g. animated GIFs). (issue #1169)
 - Fonts: Bundled fonts (e.g. Inter or JetBrains Mono) did not display CJK
   characters on macOS. (issue #1174)
@@ -36,6 +42,7 @@ FlatLaf Change Log
 - Linux with FlatLaf window decorations:
   - Fixed resizing windows across multiple screens. Window snapped back to one
     screen. (issue #1134)
+  - Fixed possible crash and delayed start of window moving/resizing.
   - Fixed moving and resizing inactive windows. First drag only activated the
     window, but did not always move or resize it. (issue #1140)
 - SwingX: `JXDatePicker` now uses inactive background color (same as text

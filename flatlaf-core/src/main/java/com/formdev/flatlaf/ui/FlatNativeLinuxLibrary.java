@@ -38,7 +38,7 @@ import com.formdev.flatlaf.util.SystemInfo;
  */
 public class FlatNativeLinuxLibrary
 {
-	private static int API_VERSION_LINUX = 3004;
+	private static int API_VERSION_LINUX = 3005;
 
 	/**
 	 * Checks whether native library is loaded/available.
@@ -178,7 +178,17 @@ public class FlatNativeLinuxLibrary
 		FC_show_hidden						= 1 << 2,
 		FC_local_only						= 1 << 3,  // default
 		FC_do_overwrite_confirmation		= 1 << 4,  // GTK 3 only; removed and always-on in GTK 4
-		FC_create_folders					= 1 << 5;  // default for Save
+		FC_create_folders					= 1 << 5,  // default for Save
+		/**
+		 * FlatLaf specific option (not a GTK property).
+		 * In save dialog, append extension of selected filter to file name,
+		 * if file name does not match the filter (like macOS does).
+		 * Extension is derived from first filter pattern (e.g. {@code *.txt}).
+		 * If also {@link #FC_do_overwrite_confirmation} is set, the GTK overwrite confirmation
+		 * is replaced by an own one, which checks the file name with appended extension.
+		 * @since 3.8.1
+		 */
+		FC_append_extension					= 1 << 6;
 
 	/**
 	 * Shows the Linux/GTK system file dialog
@@ -209,6 +219,8 @@ public class FlatNativeLinuxLibrary
 	 *        Two or more strings and {@code null} are required for each filter.
 	 *        First string is the display name of the filter shown in the combobox (e.g. "Text Files").
 	 *        Subsequent strings are the filter patterns (e.g. "*.txt" or "*").
+	 *        Only wildcard characters '*' and '?' are supported; all other characters match literally.
+	 *        Patterns are matched case-insensitive.
 	 *        {@code null} is required to mark end of filter.
 	 * @param retFileTypeIndex returns selected file type (zero-based); array must be have one element
 	 * @return file path(s) that the user selected; an empty array if canceled;

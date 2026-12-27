@@ -43,6 +43,9 @@ public class FlatSystemFileChooserLinuxTest
 				JOptionPane.showMessageDialog( null, "FlatLaf native library not loaded" );
 				return;
 			}
+			String gtkTheme = System.getenv( "GTK_THEME" );
+			if( gtkTheme != null && !gtkTheme.isEmpty() )
+				JOptionPane.showMessageDialog( null, "GTK_THEME is set to '" + gtkTheme + "', which prevents FlatLaf light/dark handling." );
 
 			FlatTestFrame frame = FlatTestFrame.create( args, "FlatSystemFileChooserLinuxTest" );
 			FlatSystemFileChooserTest.addListeners( frame );
@@ -96,6 +99,7 @@ public class FlatSystemFileChooserLinuxTest
 		o( FC_local_only, local_onlyCheckBox, optionsSet, optionsClear );
 		o( FC_do_overwrite_confirmation, do_overwrite_confirmationCheckBox, optionsSet, optionsClear );
 		o( FC_create_folders, create_foldersCheckBox, optionsSet, optionsClear );
+		o( FC_append_extension, append_extensionCheckBox, optionsSet, optionsClear );
 
 		String fileTypesStr = n( (String) fileTypesField.getSelectedItem() );
 		String[] fileTypes = {};
@@ -186,6 +190,7 @@ public class FlatSystemFileChooserLinuxTest
 		create_foldersCheckBox = new FlatTriStateCheckBox();
 		show_hiddenCheckBox = new FlatTriStateCheckBox();
 		local_onlyCheckBox = new FlatTriStateCheckBox();
+		append_extensionCheckBox = new FlatTriStateCheckBox();
 		JLabel okButtonLabelLabel = new JLabel();
 		okButtonLabelField = new JTextField();
 		JLabel currentNameLabel = new JLabel();
@@ -257,6 +262,7 @@ public class FlatSystemFileChooserLinuxTest
 				"[]0" +
 				"[]0" +
 				"[]0" +
+				"[]0" +
 				"[]"));
 
 			//---- select_folderCheckBox ----
@@ -286,6 +292,10 @@ public class FlatSystemFileChooserLinuxTest
 			//---- local_onlyCheckBox ----
 			local_onlyCheckBox.setText("local_only");
 			panel1.add(local_onlyCheckBox, "cell 0 5");
+
+			//---- append_extensionCheckBox ----
+			append_extensionCheckBox.setText("append extension");
+			panel1.add(append_extensionCheckBox, "cell 0 6");
 		}
 		add(panel1, "cell 2 1 1 6,aligny top,growy 0");
 
@@ -382,6 +392,7 @@ public class FlatSystemFileChooserLinuxTest
 	private FlatTriStateCheckBox create_foldersCheckBox;
 	private FlatTriStateCheckBox show_hiddenCheckBox;
 	private FlatTriStateCheckBox local_onlyCheckBox;
+	private FlatTriStateCheckBox append_extensionCheckBox;
 	private JTextField okButtonLabelField;
 	private JTextField currentNameField;
 	private JTextField currentFolderField;
