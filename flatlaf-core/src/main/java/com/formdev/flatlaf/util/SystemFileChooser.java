@@ -48,6 +48,7 @@ import javax.swing.LookAndFeel;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.filechooser.FileSystemView;
+import javax.swing.plaf.basic.BasicFileChooserUI;
 import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.FlatSystemProperties;
 import com.formdev.flatlaf.ui.FlatNativeLinuxLibrary;
@@ -221,7 +222,17 @@ public class SystemFileChooser
 	public static final String WINDOWS_DEFAULT_FOLDER = "windows.defaultFolder";
 
 	/**
-	 * <b>Windows</b>: Default extension to be added to file name in save dialog.
+	 * <b>Windows</b>: Default extension to be added to file name in save dialog
+	 * (without leading period; e.g. {@code "txt"}).
+	 * Windows automatically appends an extension to the file name if the user
+	 * did not type one. When the user selects another file type, Windows
+	 * uses the first extension of that file type.
+	 * <p>
+	 * If not set, the first extension of the selected {@link FileNameExtensionFilter}
+	 * (or of the first {@link FileNameExtensionFilter}) is used, which gives
+	 * the same behavior as on macOS.
+	 * Set to an empty string to disable automatic appending of extension.
+	 * <p>
 	 * Value type must be {@link String}.
 	 * @see #putPlatformProperty(String, Object)
 	 */
@@ -1158,6 +1169,13 @@ public class SystemFileChooser
 				}
 			}
 
+			// default extension
+			String defaultExtension = fc.getPlatformProperty( WINDOWS_DEFAULT_EXTENSION );
+			if( defaultExtension == null && !open && !fc.isDirectoriesOnly() )
+				defaultExtension = getDefaultExtension( fc.getFileFilter(), fileTypeFilters );
+			else if( defaultExtension != null && defaultExtension.isEmpty() )
+				defaultExtension = null; // empty string disables appending extension
+
 			// callback
 			FlatNativeWindowsLibrary.FileChooserCallback callback = (fc.getApproveCallback() != null)
 				? (files, fileTypeIndex2, hwndFileDialog) -> {
@@ -1172,12 +1190,37 @@ public class SystemFileChooser
 				fc.getPlatformProperty( WINDOWS_FILE_NAME_LABEL ),
 				fileName, folder, saveAsItem,
 				fc.getPlatformProperty( WINDOWS_DEFAULT_FOLDER ),
-				fc.getPlatformProperty( WINDOWS_DEFAULT_EXTENSION ),
+				defaultExtension,
 				optionsSet, optionsClear, callback,
 				fileTypeIndex, fileTypes.toArray( new String[fileTypes.size()] ), retFileTypeIndex );
 			if( result != null )
 				fc.updateFileFilter( fileTypeFilters, retFileTypeIndex[0] );
 			return result;
+		}
+
+		/**
+		 * Returns the first extension of the given selected filter, or if it is not
+		 * a {@link FileNameExtensionFilter}, of the first {@link FileNameExtensionFilter}.
+		 * <p>
+		 * Windows uses this only to enable automatic appending of extension.
+		 * When the user selects another file type in the dialog, Windows automatically
+		 * uses the first extension of the selected file type.
+		 */
+		private static String getDefaultExtension( FileFilter selectedFilter, List<FileFilter> filters ) {
+			if( selectedFilter instanceof FileNameExtensionFilter ) {
+				String[] extensions = ((FileNameExtensionFilter)selectedFilter).getExtensions();
+				if( extensions.length > 0 )
+					return extensions[0];
+			}
+
+			for( FileFilter filter : filters ) {
+				if( filter instanceof FileNameExtensionFilter ) {
+					String[] extensions = ((FileNameExtensionFilter)filter).getExtensions();
+					if( extensions.length > 0 )
+						return extensions[0];
+				}
+			}
+			return null;
 		}
 
 		//---- class WindowsApproveContext ----
@@ -1548,6 +1591,14 @@ public class SystemFileChooser
 						if( !checkMustExist( this, files ) )
 							return;
 					} else {
+						// SAVE_DIALOG
+						// append extension of selected filter (if necessary)
+						File file = appendExtension( files[0], getFileFilter() );
+						if( file != files[0] ) {
+							files[0] = file;
+							setSelectedFile( file );
+						}
+
 						if( !checkOverwrite( this, files ) )
 							return;
 					}
@@ -1609,6 +1660,16 @@ public class SystemFileChooser
 			chooser.setCurrentDirectory( fc.getCurrentDirectory() );
 			chooser.setSelectedFile( fc.getSelectedFile() );
 
+			// in save dialog, replace extension in name field when user selects another filter
+			// (added after initializing filters to ignore initial filter selection)
+			if( chooser.getDialogType() == JFileChooser.SAVE_DIALOG && !chooser.isDirectorySelectionEnabled() ) {
+				chooser.addPropertyChangeListener( JFileChooser.FILE_FILTER_CHANGED_PROPERTY, e -> {
+					replaceExtension( chooser,
+						(javax.swing.filechooser.FileFilter) e.getOldValue(),
+						(javax.swing.filechooser.FileFilter) e.getNewValue() );
+				} );
+			}
+
 			// restore window size
 			StateStore store = (stateStore != null) ? stateStore : inMemoryStateStore;
 			String keyLastWindowSize = fc.buildStateKey( "lastWindowSize" );
@@ -1666,6 +1727,82 @@ public class SystemFileChooser
 			FileFilter fileFilter = filterMap.get( chooser.getFileFilter() );
 			if( fileFilter != null )
 				fc.setFileFilter( fileFilter );
+		}
+
+		/**
+		 * Appends the first extension of the given filter to the file name,
+		 * if the file name does not already end with one of the filter's extensions.
+		 * Same behavior as on macOS.
+		 */
+		private static File appendExtension( File file, javax.swing.filechooser.FileFilter filter ) {
+			if( file == null || !(filter instanceof javax.swing.filechooser.FileNameExtensionFilter) )
+				return file;
+
+			// get extensions from filter
+			String[] extensions = ((javax.swing.filechooser.FileNameExtensionFilter)filter).getExtensions();
+			if( extensions.length == 0 )
+				return file;
+
+			// check whether filename already has an extension of filter
+			String name = file.getName();
+			String lowerName = name.toLowerCase( Locale.ENGLISH );
+			for( String ext : extensions ) {
+				if( lowerName.endsWith( "." + ext.toLowerCase( Locale.ENGLISH ) ) )
+					return file;
+			}
+
+			// append first extension of filter
+			// avoid double dot if file name ends with a dot
+			String newName = name.endsWith( "." ) ? name + extensions[0] : name + "." + extensions[0];
+			return new File( file.getParentFile(), newName );
+		}
+
+		/**
+		 * Invoked when the user selects another filter in the save dialog.
+		 * Replaces the extension in the name field with the first extension of the new filter
+		 * (like the Windows and GTK file dialogs do), if the name matches the previous filter.
+		 * E.g. "foo.txt" --> "foo.md" when switching from "*.txt" to "*.md" filter.
+		 * Names that do not match the previous filter (e.g. "foo.bak") are not changed.
+		 */
+		private static void replaceExtension( JFileChooser chooser,
+			javax.swing.filechooser.FileFilter oldFilter, javax.swing.filechooser.FileFilter newFilter )
+		{
+			// both filters must have extensions (e.g. not "All Files")
+			if( oldFilter == newFilter ||
+				!(oldFilter instanceof javax.swing.filechooser.FileNameExtensionFilter) ||
+				!(newFilter instanceof javax.swing.filechooser.FileNameExtensionFilter) )
+			  return;
+
+			String[] newExtensions = ((javax.swing.filechooser.FileNameExtensionFilter)newFilter).getExtensions();
+			if( newExtensions.length == 0 )
+				return;
+
+			// name field text (may contain a relative path)
+			if( !(chooser.getUI() instanceof BasicFileChooserUI) )
+				return;
+			BasicFileChooserUI ui = (BasicFileChooserUI) chooser.getUI();
+			String currentName = ui.getFileName();
+			if( currentName == null || currentName.isEmpty() )
+				return;
+
+			// find longest extension of previous filter that the name ends with
+			// (longest to handle extensions containing dots; e.g. "foo.tar.gz" --> "foo.zip")
+			int nameStart = Math.max( currentName.lastIndexOf( '/' ), currentName.lastIndexOf( File.separatorChar ) ) + 1;
+			String lowerName = currentName.substring( nameStart ).toLowerCase( Locale.ENGLISH );
+			int extLength = -1;
+			for( String ext : ((javax.swing.filechooser.FileNameExtensionFilter)oldFilter).getExtensions() ) {
+				// ext.length() + 1 < name length ignores names that consist only of the extension (e.g. ".txt")
+				if( ext.length() > extLength &&
+					ext.length() + 1 < lowerName.length() &&
+					lowerName.endsWith( "." + ext.toLowerCase( Locale.ENGLISH ) ) )
+				  extLength = ext.length();
+			}
+			if( extLength < 0 )
+				return; // name does not match previous filter
+
+			// replace extension
+			String base = currentName.substring( 0, currentName.length() - extLength );
+			ui.setFileName( base + newExtensions[0] );
 		}
 
 		private static boolean checkMustExist( JFileChooser chooser, File[] files ) {

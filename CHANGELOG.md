@@ -4,10 +4,10 @@ FlatLaf Change Log
 ## 3.8.1-SNAPSHOT
 
 - SystemFileChooser:
-  - Linux: In save dialog, append extension of selected file filter to file
-    name, if file name does not match the filter (same behavior as on macOS).
-    When switching filters, the extension in the file name field is replaced
-    with the extension of the new filter (same behavior as on Windows).
+  - On Windows and Linux, save dialogs now append extension of selected filter
+    to file name (same behavior as on macOS). This is also done in Swing file
+    chooser fallback, which is used if system dialogs are not available. (PRs
+    #1180 and #1182)
   - Several minor fixes and improvements.
 - ScaledImageIcon: Support animated images (e.g. animated GIFs). (issue #1169)
 - Fonts: Bundled fonts (e.g. Inter or JetBrains Mono) did not display CJK
