@@ -1,7 +1,7 @@
 FlatLaf Change Log
 ==================
 
-## 3.8.1-SNAPSHOT
+## 3.8.1
 
 - SystemFileChooser:
   - On Windows and Linux, save dialogs now append extension of selected filter

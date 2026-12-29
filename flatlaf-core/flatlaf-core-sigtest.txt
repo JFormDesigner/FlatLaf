@@ -1,5 +1,5 @@
 #Signature file v4.1
-#Version 3.8
+#Version 3.8.1
 
 CLSS public abstract interface com.formdev.flatlaf.FlatClientProperties
 fld public final static java.lang.String BUTTON_TYPE = "JButton.buttonType"
@@ -533,6 +533,7 @@ meth public static void loadFontFamily(java.lang.String)
 meth public static void registerFontFamilyLoader(java.lang.String,java.lang.Runnable)
 supr java.lang.Object
 hfds loadersMap
+hcls MacFonts
 
 CLSS public com.formdev.flatlaf.util.Graphics2DProxy
 cons public init(java.awt.Graphics2D)
@@ -742,7 +743,7 @@ meth public int getIconHeight()
 meth public int getIconWidth()
 meth public void paintIcon(java.awt.Component,java.awt.Graphics,int,int)
 supr java.lang.Object
-hfds iconHeight,iconWidth,imageIcon,lastImage,lastSystemScaleFactor,lastUserScaleFactor
+hfds animated,frameObserver,iconHeight,iconWidth,imageIcon,lastComponent,lastImage,lastSystemScaleFactor,lastUserScaleFactor
 
 CLSS public com.formdev.flatlaf.util.SoftCache<%0 extends java.lang.Object, %1 extends java.lang.Object>
 cons public init()
