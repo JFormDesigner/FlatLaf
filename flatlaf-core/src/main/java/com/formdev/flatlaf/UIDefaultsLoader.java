@@ -94,6 +94,10 @@ class UIDefaultsLoader
 	static final String KEY_VARIABLES = "FlatLaf.internal.variables";
 	static final String KEY_PROPERTIES = "FlatLaf.internal.properties";
 
+	/** Maximum length of variable/property reference chains (to detect circular references). */
+	private static final int MAX_RESOLVE_DEPTH = 100;
+
+	private static int parseIfDepth;
 	private static int parseColorDepth;
 
 	private static Map<String, ColorUIResource> systemColorCache;
@@ -376,8 +380,13 @@ class UIDefaultsLoader
 	static String resolveValue( String value, Function<String, String> propertiesGetter )
 		throws IllegalArgumentException
 	{
+		return resolveValue( value, propertiesGetter, 0 );
+	}
+
+	private static String resolveValue( String value, Function<String, String> propertiesGetter, int depth )
+		throws IllegalArgumentException
+	{
 		value = value.trim();
-		String value0 = value;
 
 		if( value.startsWith( PROPERTY_PREFIX ) )
 			value = value.substring( PROPERTY_PREFIX.length() );
@@ -398,13 +407,19 @@ class UIDefaultsLoader
 			throw new IllegalArgumentException( "variable or property '" + value + "' not found" );
 		}
 
-		if( newValue.equals( value0 ) )
-			throw new IllegalArgumentException( "endless recursion in variable or property '" + value + "'" );
+		if( depth >= MAX_RESOLVE_DEPTH )
+			throw new EndlessRecursionException( "endless recursion in variable or property '" + value + "'" );
 
-		return resolveValue( newValue, propertiesGetter );
+		return resolveValue( newValue, propertiesGetter, depth + 1 );
 	}
 
 	static String resolveValueFromUIManager( String value )
+		throws IllegalArgumentException
+	{
+		return resolveValueFromUIManager( value, 0 );
+	}
+
+	private static String resolveValueFromUIManager( String value, int depth )
 		throws IllegalArgumentException
 	{
 		if( value.startsWith( VARIABLE_PREFIX ) ) {
@@ -414,7 +429,10 @@ class UIDefaultsLoader
 			if( newValue == null )
 				throw new IllegalArgumentException( "variable '" + value + "' not found" );
 
-			return resolveValueFromUIManager( newValue );
+			if( depth >= MAX_RESOLVE_DEPTH )
+				throw new EndlessRecursionException( "endless recursion in variable '" + value + "'" );
+
+			return resolveValueFromUIManager( newValue, depth + 1 );
 		}
 
 		if( !value.startsWith( PROPERTY_PREFIX ) )
@@ -485,9 +503,17 @@ class UIDefaultsLoader
 			if( params.size() != 3 )
 				throw newMissingParametersException( value );
 
-			boolean ifCondition = parseCondition( params.get( 0 ), resolver, addonClassLoaders );
-			String ifValue = params.get( ifCondition ? 1 : 2 );
-			return parseValue( key, resolver.apply( ifValue ), javaValueType, resultValueType, resolver, addonClassLoaders );
+			if( parseIfDepth > 100 )
+				throw new EndlessRecursionException( "endless recursion in function '" + value + "'" );
+
+			parseIfDepth++;
+			try {
+				boolean ifCondition = parseCondition( params.get( 0 ), resolver, addonClassLoaders );
+				String ifValue = params.get( ifCondition ? 1 : 2 );
+				return parseValue( key, resolver.apply( ifValue ), javaValueType, resultValueType, resolver, addonClassLoaders );
+			} finally {
+				parseIfDepth--;
+			}
 		}
 
 		ValueType valueType = ValueType.UNKNOWN;
@@ -688,6 +714,10 @@ class UIDefaultsLoader
 			return (conditionValue != null &&
 				!conditionValue.equals( false ) &&
 				!conditionValue.equals( 0 ) );
+		} catch( EndlessRecursionException ex ) {
+			// do not evaluate to false because this would continue recursion with
+			// true/false value on each level, which could take "forever"
+			throw ex;
 		} catch( IllegalArgumentException ex ) {
 			// ignore errors (e.g. variable or property not found) and evaluate to false
 			return false;
@@ -1021,7 +1051,7 @@ class UIDefaultsLoader
 			throw newMissingParametersException( value );
 
 		if( parseColorDepth > 100 )
-			throw new IllegalArgumentException( "endless recursion in color function '" + value + "'" );
+			throw new EndlessRecursionException( "endless recursion in color function '" + value + "'" );
 
 		parseColorDepth++;
 		try {
@@ -1864,5 +1894,19 @@ class UIDefaultsLoader
 
 	private static IllegalArgumentException newMissingParametersException( String value ) {
 		return new IllegalArgumentException( "missing parameters in function '" + value + "'" );
+	}
+
+	//---- class EndlessRecursionException ------------------------------------
+
+	/**
+	 * Thrown if variables or properties refer to each other in a circle.
+	 */
+	@SuppressWarnings( "serial" )
+	static class EndlessRecursionException
+		extends IllegalArgumentException
+	{
+		EndlessRecursionException( String message ) {
+			super( message );
+		}
 	}
 }

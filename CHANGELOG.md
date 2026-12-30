@@ -1,6 +1,13 @@
 FlatLaf Change Log
 ==================
 
+## 3.8.2-SNAPSHOT
+
+- Theme properties: Fixed `StackOverflowError` if variables or properties refer
+  to each other in a circle (e.g. `@a = @b` and `@b = @a`), also within function
+  `if()`. Now an error is logged and the affected properties are ignored.
+
+
 ## 3.8.1
 
 - SystemFileChooser:

@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.formdev.flatlaf.ui.TestUtils.assertLogged;
 import java.awt.Color;
@@ -29,6 +30,7 @@ import java.awt.Insets;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -1145,7 +1147,7 @@ public class TestUIDefaultsLoader
 		buf.append( "#f00" );
 		for( int i = 0; i < 110; i++ )
 			buf.append( ",1%)" );
-		Throwable ex = assertThrowsExactly( IllegalArgumentException.class, () -> parseColor( buf.toString() ) );
+		Throwable ex = assertThrowsExactly( UIDefaultsLoader.EndlessRecursionException.class, () -> parseColor( buf.toString() ) );
 		assertTrue( ex.getMessage().startsWith( "endless recursion in color function " ), ex.getMessage() );
 
 		// still works after endless recursion
@@ -1223,7 +1225,7 @@ public class TestUIDefaultsLoader
 
 		assertThrows( new IllegalArgumentException( "variable or property '@missing' not found" ), () -> UIDefaultsLoader.resolveValue( "@missing", getter ) );
 		assertThrows( new IllegalArgumentException( "variable or property 'Missing.key' not found" ), () -> UIDefaultsLoader.resolveValue( "$Missing.key", getter ) );
-		assertThrows( new IllegalArgumentException( "endless recursion in variable or property '@self'" ), () -> UIDefaultsLoader.resolveValue( "@self", getter ) );
+		assertThrows( new UIDefaultsLoader.EndlessRecursionException( "endless recursion in variable or property '@self'" ), () -> UIDefaultsLoader.resolveValue( "@self", getter ) );
 
 		// references within functions are resolved when parsing
 		assertEquals( new Color( 0xcc0000 ), parseValue( "dummyColor", "darken(@var, 10%)", props ) );
@@ -1267,6 +1269,74 @@ public class TestUIDefaultsLoader
 
 		// no variables in UIManager
 		assertThrows( new IllegalArgumentException( "variable '@accent' not found" ), () -> UIDefaultsLoader.resolveValueFromUIManager( "@accent" ) );
+	}
+
+	@Test
+	void resolveValueCircularReferences() {
+		Map<String, String> props = new HashMap<>();
+		// circular variables
+		props.put( "@a", "@b" );
+		props.put( "@b", "@c" );
+		props.put( "@c", "@a" );
+		// circular properties
+		props.put( "Button.background", "$Button.foreground" );
+		props.put( "Button.foreground", "$Button.background" );
+		// refers to circular variable, but is not part of the circle
+		props.put( "Label.background", "@a" );
+		// long, but not circular
+		props.put( "@v0", "#f00" );
+		for( int i = 1; i <= 50; i++ )
+			props.put( "@v" + i, "@v" + (i - 1) );
+		Function<String, String> getter = props::get;
+
+		for( String value : new String[] { "@a", "@b", "@c", "$Button.background", "$?Button.foreground", "$Label.background" } )
+			assertEndlessRecursion( () -> UIDefaultsLoader.resolveValue( value, getter ) );
+		assertEndlessRecursion( () -> parseValue( "dummyColor", "darken(@a, 10%)", props ) );
+
+		assertEquals( "#f00", UIDefaultsLoader.resolveValue( "@v50", getter ) );
+
+		// variables in UIManager
+		UIManager.put( UIDefaultsLoader.KEY_VARIABLES, props );
+		try {
+			assertEndlessRecursion( () -> UIDefaultsLoader.resolveValueFromUIManager( "@a" ) );
+			assertEquals( "#f00", UIDefaultsLoader.resolveValueFromUIManager( "@v50" ) );
+		} finally {
+			UIManager.put( UIDefaultsLoader.KEY_VARIABLES, null );
+		}
+	}
+
+	@Test
+	void parseIfCircularReferences() {
+		for( String value : new String[] {
+			"if(@a,1,2)",						// in condition
+			"if(true,@a,2)",					// in true value
+			"if(false,1,@a)",					// in false value
+			"if(@a,@a,@a)",						// must not take "forever"
+			"if(lighten(@a,5%),@a,@a)",			// must not take "forever"
+			"lighten(if(@a,@a,@a),5%)",			// must not take "forever"
+		} ) {
+			Map<String, String> props = new HashMap<>();
+			props.put( "@a", value );
+			assertTimeoutPreemptively( Duration.ofSeconds( 10 ),
+				() -> assertEndlessRecursion( () -> parseValue( "dummy", "@a", props ) ), value );
+		}
+
+		// still works after endless recursion
+		Map<String, String> props = new HashMap<>();
+		props.put( "@a", "if(@missing,1,2)" );
+		assertEquals( 2, parseValue( "dummy", "@a", props ) );
+		assertEquals( 3, parseValue( "dummy", "if(@a,3,4)", props ) );
+
+		// deeply nested, but not circular
+		props.put( "@v0", "5" );
+		for( int i = 1; i <= 50; i++ )
+			props.put( "@v" + i, "if(true,@v" + (i - 1) + ",0)" );
+		assertEquals( 5, parseValue( "dummy", "@v50", props ) );
+	}
+
+	private void assertEndlessRecursion( Executable executable ) {
+		Throwable ex = assertThrowsExactly( UIDefaultsLoader.EndlessRecursionException.class, executable );
+		assertTrue( ex.getMessage().startsWith( "endless recursion in " ), ex.getMessage() );
 	}
 
 	@Test
