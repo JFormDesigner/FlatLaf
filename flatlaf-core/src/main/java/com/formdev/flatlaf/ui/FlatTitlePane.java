@@ -490,12 +490,16 @@ public class FlatTitlePane
 		if( window instanceof Frame ) {
 			Frame frame = (Frame) window;
 
+			// check whether invoked from maximize(), which already updated maximized bounds,
+			// and clear flag so that maximized bounds are updated next time
+			// (e.g. if window was moved to another screen and is maximized from custom code)
+			boolean maximizedBoundsUpToDate = (rootPane.getClientProperty( "_flatlaf.maximizedBoundsUpToDate" ) != null);
+			rootPane.putClientProperty( "_flatlaf.maximizedBoundsUpToDate", null );
+
 			if( isWindowMaximized() &&
 				!(SystemInfo.isLinux && FlatNativeLinuxLibrary.isWMUtilsSupported( window )) &&
-				rootPane.getClientProperty( "_flatlaf.maximizedBoundsUpToDate" ) == null )
+				!maximizedBoundsUpToDate )
 			{
-				rootPane.putClientProperty( "_flatlaf.maximizedBoundsUpToDate", null );
-
 				// In case that frame was maximized from custom code (e.g. when restoring
 				// window state on application startup), then maximized bounds is not set
 				// and the window would overlap Windows task bar.
@@ -1278,11 +1282,14 @@ public class FlatTitlePane
 				if( center ) {
 					// If window is wide enough, center title within window bounds.
 					// Otherwise, center within free space (label bounds).
+					// (centers icon and text together; icon is at left side of text in
+					// left-to-right and at right side of text in right-to-left)
 					Container parent = label.getParent();
-					int centeredTextX = (parent != null) ? ((parent.getWidth() - textR.width - iconWidthAndGap) / 2) + iconWidthAndGap - label.getX() : -1;
-					textR.x = (centeredTextX >= viewR.x + leadingGap && centeredTextX + textR.width <= viewR.x + viewR.width - leadingGap)
-						? centeredTextX
-						: viewR.x + ((viewR.width - textR.width - iconWidthAndGap) / 2) + iconWidthAndGap;
+					int iconAndTextWidth = iconWidthAndGap + textR.width;
+					int centeredX = (parent != null) ? ((parent.getWidth() - iconAndTextWidth) / 2) - label.getX() : -1;
+					if( centeredX < viewR.x + leadingGap || centeredX + iconAndTextWidth > viewR.x + viewR.width - leadingGap )
+						centeredX = viewR.x + ((viewR.width - iconAndTextWidth) / 2);
+					textR.x = leftToRight ? centeredX + iconWidthAndGap : centeredX;
 				} else {
 					// leading aligned with leading gap, which is reduced if space is rare
 					textR.x = leftToRight

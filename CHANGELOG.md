@@ -3,6 +3,17 @@ FlatLaf Change Log
 
 ## 3.8.2-SNAPSHOT
 
+- Popup: On Windows 11, popups without drop shadow (client property
+  `Popup.dropShadowPainted` set to `false`) were sometimes shown with rounded
+  corners, if the popup window was previously used for a popup with rounded
+  border.
+- FlatLaf window decorations: Fixed off-center window title in right-to-left
+  component orientation if title is centered and icon is shown beside the title
+  (UI values `TitlePane.centerTitle` and `TitlePane.showIconBesideTitle`).
+- FlatLaf window decorations (without native window border): Fixed wrong bounds
+  of maximized window, which could overlap the Windows task bar, if window was
+  maximized via title bar, then moved to another screen and maximized from
+  application code (or with Windows shortcut).
 - Theme properties: Fixed `StackOverflowError` if variables or properties refer
   to each other in a circle (e.g. `@a = @b` and `@b = @a`), also within function
   `if()`. Now an error is logged and the affected properties are ignored.

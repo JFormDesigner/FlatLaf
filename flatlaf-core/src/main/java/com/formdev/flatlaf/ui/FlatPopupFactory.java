@@ -109,8 +109,11 @@ public class FlatPopupFactory
 			}
 		}
 
-		if( !isOptionEnabled( owner, contents, FlatClientProperties.POPUP_DROP_SHADOW_PAINTED, "Popup.dropShadowPainted" ) || SystemInfo.isProjector || SystemInfo.isWebswing )
-			return new NonFlashingPopup( getPopupForScreenOfOwner( owner, contents, x, y, isForceHeavyWeight( owner, contents, x, y ) ), owner, contents );
+		if( !isOptionEnabled( owner, contents, FlatClientProperties.POPUP_DROP_SHADOW_PAINTED, "Popup.dropShadowPainted" ) || SystemInfo.isProjector || SystemInfo.isWebswing ) {
+			NonFlashingPopup popup = new NonFlashingPopup( getPopupForScreenOfOwner( owner, contents, x, y, isForceHeavyWeight( owner, contents, x, y ) ), owner, contents );
+			resetWindows11Border( popup.popupWindow );
+			return popup;
+		}
 
 		// macOS and Linux adds drop shadow to heavy weight popups
 		if( SystemInfo.isMacOS || SystemInfo.isLinux ) {
@@ -133,9 +136,11 @@ public class FlatPopupFactory
 		// create drop shadow popup
 		Popup popupForScreenOfOwner = getPopupForScreenOfOwner( owner, contents, x, y, isForceHeavyWeight( owner, contents, x, y ) );
 		GraphicsConfiguration gc = (owner != null) ? owner.getGraphicsConfiguration() : null;
-		return (gc != null && gc.isTranslucencyCapable())
+		NonFlashingPopup popup = (gc != null && gc.isTranslucencyCapable())
 			? new DropShadowPopup( popupForScreenOfOwner, owner, contents )
 			: new NonFlashingPopup( popupForScreenOfOwner, owner, contents );
+		resetWindows11Border( popup.popupWindow );
+		return popup;
 	}
 
 	/**
@@ -454,7 +459,15 @@ public class FlatPopupFactory
 		}
 	}
 
+	/**
+	 * Windows 11: Resets corner preference on reused heavy weight popup windows,
+	 * which may have been used for a popup with rounded border before.
+	 * Does nothing if popup window is {@code null} or on other platforms.
+	 */
 	private static void resetWindows11Border( Window popupWindow ) {
+		if( popupWindow == null || !SystemInfo.isWindows_11_orLater || !FlatNativeWindowsLibrary.isLoaded() )
+			return;
+
 		// get window handle
 		long hwnd = FlatNativeWindowsLibrary.getHWND( popupWindow );
 		if( hwnd == 0 )
@@ -857,12 +870,9 @@ public class FlatPopupFactory
 					dropShadowWindow.setBackground( new Color( 0, true ) );
 				}
 
-				// Windows 11: reset corner preference on reused heavy weight popups
-				if( SystemInfo.isWindows_11_orLater && FlatNativeWindowsLibrary.isLoaded() ) {
-					resetWindows11Border( popupWindow );
-					if( dropShadowWindow != null )
-						resetWindows11Border( dropShadowWindow );
-				}
+				// Windows 11: reset corner preference on reused heavy weight popup
+				// (popupWindow is reset in getPopup())
+				resetWindows11Border( dropShadowWindow );
 
 			} else {
 				mediumWeightPanel = (Panel) SwingUtilities.getAncestorOfClass( Panel.class, contents );
