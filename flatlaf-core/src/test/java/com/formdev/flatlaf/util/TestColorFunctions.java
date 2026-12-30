@@ -43,6 +43,7 @@ public class TestColorFunctions
 		// spin
 		assertEquals( new Color( 0xffaa00 ), ColorFunctions.spin( Color.red,40 ) );
 		assertEquals( new Color( 0xff00aa ), ColorFunctions.spin( Color.red,-40 ) );
+		assertEquals( new Color( 0xbf7f40 ), ColorFunctions.spin( new Color( 0xbf6a40 ),-350 ) );
 
 		// fade
 		assertEquals( new Color( 0x33ff0000, true ), ColorFunctions.fade( Color.red, 0.2f ) );
