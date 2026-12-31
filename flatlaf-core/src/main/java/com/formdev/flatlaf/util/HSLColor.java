@@ -381,7 +381,7 @@ public class HSLColor
 
 		//  Formula needs all values between 0 - 1.
 
-		h = h % 360.0f;
+		h = ((h % 360.0f) + 360.0f) % 360.0f;
 		h /= 360f;
 		s /= 100f;
 		l /= 100f;
