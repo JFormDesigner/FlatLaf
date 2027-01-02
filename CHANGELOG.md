@@ -17,6 +17,8 @@ FlatLaf Change Log
 - Theme properties: Fixed `StackOverflowError` if variables or properties refer
   to each other in a circle (e.g. `@a = @b` and `@b = @a`), also within function
   `if()`. Now an error is logged and the affected properties are ignored.
+- On KDE, FlatLaf now uses Noto Sans when it is installed and no application
+  font is configured. (issue #1183)
 
 
 ## 3.8.1
