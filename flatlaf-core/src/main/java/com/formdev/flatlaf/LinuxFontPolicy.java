@@ -211,11 +211,16 @@ class LinuxFontPolicy
 		String forceFontDPI = getConfigEntry( kcmfonts, "General", "forceFontDPI" );
 		String scale = getConfigEntry( kwinrc, "Xwayland", "Scale" );
 
-		String family = "sansserif";
+		return createKDEFont( generalFont, forceFontDPI, scale );
+	}
+
+	static Font createKDEFont( String generalFont, String forceFontDPI, String scale ) {
+		boolean useDefaultFont = generalFont == null || generalFont.trim().isEmpty();
+		String family = "Noto Sans";
 		int style = Font.PLAIN;
 		int size = 10;
 
-		if( generalFont != null ) {
+		if( !useDefaultFont ) {
 			List<String> strs = StringUtils.split( generalFont, ',' );
 			try {
 				family = strs.get( 0 );
@@ -266,7 +271,12 @@ class LinuxFontPolicy
 		if( size < 1 )
 			size = 1;
 
-		return FlatLaf.createCompositeFont( family, style, size );
+		Font font = FlatLaf.createCompositeFont( family, style, size );
+		// Keep the logical sans-serif font if KDE's default Noto Sans is unavailable.
+		if( useDefaultFont && Font.DIALOG.equals( font.getFamily() ) )
+			return FlatLaf.createCompositeFont( "sansserif", style, size );
+
+		return font;
 	}
 
 	@SuppressWarnings( "MixedMutabilityReturnType" ) // Error Prone
